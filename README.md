@@ -26,7 +26,7 @@ Chennai, India · `Python` · `TypeScript` · `JavaScript` · `GLSL` · `Flutter
 
 - **[valkyrie-sentinel](https://github.com/NotAzie/valkyrie-sentinel)** — TypeScript spatial simulation engine with phase-space modeling and live telemetry
 - **[ascii-media-dump](https://github.com/NotAzie/ascii-media-dump)** — CLI + library for rendering images and video into terminal ASCII art
-- **[do-not-enter](https://github.com/NotAzie/do-not-enter)** — Interactive SCP-style horror archive in vanilla HTML/JS
+- **[do-not-enter](https://github.com/NotAzie/do-not-enter)** — Interactive SCP-style horror archive in vanilla HTML/JS · **[Live](https://notazie.github.io/do-not-enter/)**
 - **[handlequid](https://github.com/NotAzie/handlequid)** — Short username discovery and availability tracker
 
 ---
