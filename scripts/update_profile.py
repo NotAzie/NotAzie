@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import calendar
 import copy
+import colorsys
 import json
 import os
 import re
@@ -15,7 +16,10 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image, UnidentifiedImageError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +47,7 @@ COMPUTER_LANGUAGES = {
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
+MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 
 class GitHub:
@@ -189,10 +194,136 @@ def get_package_count(api: GitHub) -> int:
     return len(packages)
 
 
+def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[str]:
+    try:
+        with Image.open(BytesIO(image_data)) as image:
+            if image.width * image.height > 4_000_000:
+                raise RuntimeError("Profile avatar image dimensions are too large.")
+            image.thumbnail((128, 128))
+            pixels = image.convert("RGBA").tobytes()
+    except (UnidentifiedImageError, OSError, ValueError) as error:
+        raise RuntimeError("Could not decode the GitHub profile avatar image.") from error
+
+    visible_pixels = [
+        pixels[index:index + 3]
+        for index in range(0, len(pixels), 4)
+        if pixels[index + 3] >= 128
+    ]
+    if not visible_pixels:
+        raise RuntimeError("GitHub profile avatar contains no visible pixels.")
+
+    samples = Image.new("RGB", (len(visible_pixels), 1))
+    samples.putdata([tuple(pixel) for pixel in visible_pixels])
+    quantized = samples.quantize(
+        colors=max(16, color_count), method=Image.Quantize.FASTOCTREE
+    )
+    histogram = quantized.getcolors(maxcolors=256)
+    palette = quantized.getpalette()
+    if histogram is None or palette is None:
+        raise RuntimeError("Could not extract colors from the GitHub profile avatar.")
+
+    samples_by_color = []
+    for count, index in histogram:
+        rgb = tuple(palette[index * 3:index * 3 + 3])
+        _, _, saturation = colorsys.rgb_to_hls(*(channel / 255 for channel in rgb))
+        samples_by_color.append((count ** 0.5 * (0.15 + saturation), count, rgb))
+    samples_by_color.sort(reverse=True)
+    return [
+        "#{:02x}{:02x}{:02x}".format(*rgb)
+        for _, _, rgb in samples_by_color[:color_count]
+    ]
+
+
+def fetch_avatar_palette(avatar_url: str) -> list[str]:
+    parts = urllib.parse.urlsplit(avatar_url)
+    if parts.scheme != "https" or parts.hostname != "avatars.githubusercontent.com":
+        raise RuntimeError("GitHub returned an unexpected profile avatar URL.")
+
+    query = dict(urllib.parse.parse_qsl(parts.query))
+    query["size"] = "128"
+    url = urllib.parse.urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query), "")
+    )
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "NotAzie-profile-card"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            image_data = response.read(MAX_AVATAR_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError("Could not download the GitHub profile avatar.") from error
+    if len(image_data) > MAX_AVATAR_BYTES:
+        raise RuntimeError("GitHub profile avatar image exceeds the 2 MiB limit.")
+    return extract_profile_palette(image_data)
+
+
+def color_contrast(first: tuple[int, int, int], second: tuple[int, int, int]) -> float:
+    def luminance(rgb: tuple[int, int, int]) -> float:
+        channels = []
+        for value in rgb:
+            channel = value / 255
+            channels.append(
+                channel / 12.92
+                if channel <= 0.04045
+                else ((channel + 0.055) / 1.055) ** 2.4
+            )
+        return sum(
+            channel * weight
+            for channel, weight in zip(channels, (0.2126, 0.7152, 0.0722))
+        )
+
+    lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
+    if not palette or any(
+        not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in palette
+    ):
+        raise RuntimeError("A valid avatar-derived profile palette is required.")
+
+    background = (246, 248, 250) if light else (22, 27, 34)
+    adjusted = []
+    for color in palette:
+        rgb = tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+        hue, original_lightness, saturation = colorsys.rgb_to_hls(
+            *(channel / 255 for channel in rgb)
+        )
+        if saturation >= 0.08:
+            saturation = max(saturation, 0.68)
+
+        def color_at(lightness: float) -> tuple[int, int, int]:
+            return tuple(
+                round(channel * 255)
+                for channel in colorsys.hls_to_rgb(hue, lightness, saturation)
+            )
+
+        lightness = original_lightness
+        if color_contrast(color_at(lightness), background) < 4.5:
+            lower, upper = (0.0, lightness) if light else (lightness, 1.0)
+            for _ in range(24):
+                candidate_lightness = (lower + upper) / 2
+                if color_contrast(color_at(candidate_lightness), background) >= 4.5:
+                    if light:
+                        lower = candidate_lightness
+                    else:
+                        upper = candidate_lightness
+                else:
+                    if light:
+                        upper = candidate_lightness
+                    else:
+                        lower = candidate_lightness
+            lightness = lower if light else upper
+        adjusted.append("#{0:02x}{1:02x}{2:02x}".format(*color_at(lightness)))
+    return adjusted
+
+
 def make_sparkline(values: list[int], points: int = 8) -> str:
     levels = "▁▂▃▄▅▆▇█"
     values = values[-points:] if points else []
     values = [0] * max(0, points - len(values)) + values
+    if any(value < 0 for value in values):
+        raise ValueError("Commit cadence values cannot be negative.")
     maximum = max(values, default=0)
     if not maximum:
         return "·" * points
@@ -200,6 +331,73 @@ def make_sparkline(values: list[int], points: int = 8) -> str:
         "·" if value == 0 else levels[round(value / maximum * (len(levels) - 1))]
         for value in values
     )
+
+
+def parse_cadence_data(data: str) -> list[int]:
+    if re.fullmatch(r"\d+(?:,\d+)*", data):
+        return [int(value) for value in data.split(",")]
+
+    legacy_levels = "·▁▂▃▄▅▆▇█"
+    if data and all(character in legacy_levels for character in data):
+        return [legacy_levels.index(character) for character in data]
+    raise RuntimeError("Commit cadence must contain non-negative weekly counts.")
+
+
+def set_cadence_bars(
+    root: ET.Element, values: list[int], y: int, palette: list[str]
+) -> None:
+    if len(values) != 8 or any(value < 0 for value in values):
+        raise RuntimeError("Commit cadence requires eight non-negative weekly counts.")
+
+    for element in list(root):
+        if element.attrib.get("id") == "commit-cadence-bars":
+            root.remove(element)
+
+    bar_width = 12
+    gap = 6
+    total_width = len(values) * bar_width + (len(values) - 1) * gap
+    start_x = VALUE_RIGHT - total_width
+    baseline = y + 2
+    group = ET.Element(
+        f"{{{SVG_NS}}}g",
+        {
+            "id": "commit-cadence-bars",
+            "aria-label": (
+                "Recent weekly commit cadence: "
+                + ", ".join(str(value) for value in values)
+            ),
+        },
+    )
+    ET.SubElement(
+        group,
+        f"{{{SVG_NS}}}rect",
+        {
+            "x": str(start_x),
+            "y": str(baseline),
+            "width": str(total_width),
+            "height": "1",
+            "fill": palette[0],
+            "opacity": "0.28",
+        },
+    )
+    maximum = max(values, default=0)
+    if maximum:
+        for index, value in enumerate(values):
+            if not value:
+                continue
+            height = max(2, round(value / maximum * 12))
+            ET.SubElement(
+                group,
+                f"{{{SVG_NS}}}rect",
+                {
+                    "x": str(start_x + index * (bar_width + gap)),
+                    "y": str(baseline - height),
+                    "width": str(bar_width),
+                    "height": str(height),
+                    "fill": palette[index % len(palette)],
+                },
+            )
+    root.append(group)
 
 
 def get_contribution_data(
@@ -600,23 +798,41 @@ def set_code_palette(root: ET.Element, light: bool) -> None:
         style.text = f"{style_text}\n{additions}\n{deletions}"
 
 
-def style_ascii_art(root: ET.Element, light: bool) -> None:
+def style_ascii_art(root: ET.Element, palette: list[str], light: bool) -> None:
     art = next(
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if element.attrib.get("x") == "15"
     )
     art.set("class", "ascii-art")
-    cool, warm = ("#0a3069", "#953800") if light else ("#a5d6ff", "#ffa657")
-    art.set("fill", cool)
-    for row in art:
+    art.set("fill", palette[0])
+    glyph_depth = {
+        " ": 0,
+        ".": 1,
+        ":": 2,
+        "-": 3,
+        "=": 4,
+        "+": 5,
+        "*": 6,
+        "%": 7,
+        "#": 8,
+        "@": 9,
+    }
+    for row_index, row in enumerate(art):
         line = "".join(row.itertext())
         for child in list(row):
             row.remove(child)
         row.text = None
         run_start = 0
-        run_color = warm if line and line[0] in "@#%" else cool
+        row_offset = row_index // 3
+
+        def color_for(character: str) -> str:
+            depth = glyph_depth.get(character, 5)
+            color_index = (depth + row_offset) % len(palette)
+            return palette[color_index]
+
+        run_color = color_for(line[0]) if line else palette[0]
         for index, character in enumerate(line[1:], start=1):
-            color = warm if character in "@#%" else cool
+            color = color_for(character)
             if color != run_color:
                 segment = ET.SubElement(
                     row, f"{{{SVG_NS}}}tspan", {"fill": run_color}
@@ -671,6 +887,30 @@ def style_ascii_art(root: ET.Element, light: bool) -> None:
         root.insert(list(root).index(art), depth)
 
 
+def set_profile_accents(root: ET.Element, palette: list[str]) -> None:
+    style = root.find(f"{{{SVG_NS}}}style")
+    if style is None:
+        raise RuntimeError("Profile SVG is missing its style block.")
+    style_text = style.text or ""
+    accents = {
+        ".key": palette[0],
+        ".value": palette[1] if len(palette) > 1 else palette[0],
+    }
+    for selector, color in accents.items():
+        pattern = rf"({re.escape(selector)}\s*\{{\s*fill:)[^;]+(;)"
+        style_text, count = re.subn(
+            pattern, rf"\g<1>{color}\2", style_text, count=1
+        )
+        if count != 1:
+            raise RuntimeError(f"Profile SVG is missing the {selector} color rule.")
+    style.text = style_text
+    for index, element in enumerate(
+        node for node in root.iter(f"{{{SVG_NS}}}tspan")
+        if node.attrib.get("class") == "key"
+    ):
+        element.set("fill", palette[index % len(palette)])
+
+
 def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     tree = ET.parse(path)
     root = tree.getroot()
@@ -684,7 +924,9 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
     )
-    style_ascii_art(root, light="light" in path.name)
+    light = "light" in path.name
+    palette = profile_palette_for_theme(fields["palette"].split(","), light)
+    style_ascii_art(root, palette, light)
     set_section_heading_y(card_text, "Contact", 326)
     remove_row(card_text, 510)
     remove_row(card_text, 492)
@@ -721,11 +963,21 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
             "Commits",
             f"{fields['commits']} | Active days (past year): {fields['active_days']}",
         ),
-        (470, "Commit Cadence", fields["cadence"]),
         (502, "Build / CI", fields["build_status"]),
     )
     for y, label, value in rows:
         set_row(card_text, y, label, value)
+
+    cadence_row = set_row(card_text, 470, "Commit Cadence", "")
+    cadence_row.text = None
+    cadence_children = list(card_text)
+    cadence_value_index = cadence_children.index(cadence_row)
+    cadence_leader = cadence_children[cadence_value_index - 1]
+    if cadence_leader.attrib.get("class") == "cc":
+        cadence_leader.text = ""
+    set_cadence_bars(
+        root, parse_cadence_data(fields["cadence"]), 470, palette
+    )
 
     loc_text = (
         f"{fields['loc']} ( {fields['additions']}++, {fields['deletions']}-- )"
@@ -737,6 +989,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     loc_row.append(make_tspan(f"{fields['deletions']}--", css_class="delColor"))
     loc_row.append(make_tspan(" )", css_class="value"))
     set_code_palette(root, light="light" in path.name)
+    set_profile_accents(root, palette)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -755,6 +1008,10 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         raise RuntimeError(f"No public repositories found for {USERNAME}.")
 
     profile = api.get(f"/users/{USERNAME}")
+    avatar_url = profile.get("avatar_url")
+    if not avatar_url:
+        raise RuntimeError("GitHub profile response is missing its avatar URL.")
+    palette = fetch_avatar_palette(avatar_url)
     start = today - timedelta(days=365)
     author_id, contributed, active_days = get_contribution_data(api, start, today)
     code_commits, additions, deletions, top_repo_name, cadence = get_code_stats(
@@ -789,6 +1046,7 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
         "hardware_hobbies": "Art, psychology, philosophy",
         "uptime": age_text(birthday, today),
+        "palette": ",".join(palette),
         "runtime": runtime,
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),

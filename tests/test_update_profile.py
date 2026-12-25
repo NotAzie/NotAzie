@@ -3,12 +3,17 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+
+from PIL import Image
 
 from scripts.update_profile import (
     age_text,
     add_months,
+    extract_profile_palette,
+    fetch_avatar_palette,
     get_build_status,
     get_code_stats,
     get_package_count,
@@ -16,6 +21,7 @@ from scripts.update_profile import (
     get_total_repo_count,
     infer_focus,
     make_sparkline,
+    profile_palette_for_theme,
     render_svg,
 )
 
@@ -67,6 +73,50 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertEqual(sparkline[0], "·")
         self.assertEqual(sparkline[5], "█")
         self.assertEqual(make_sparkline([]), "········")
+
+    def test_profile_palette_is_sampled_from_avatar_pixels(self):
+        source_colors = ["#e63946", "#457b9d", "#2a9d8f", "#f4a261"]
+        image = Image.new("RGB", (16, 16))
+        for y in range(16):
+            for x in range(16):
+                color = source_colors[(x // 8) + (y // 8) * 2]
+                image.putpixel(
+                    (x, y),
+                    tuple(int(color[index:index + 2], 16) for index in (1, 3, 5)),
+                )
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        self.assertEqual(set(extract_profile_palette(image_data.getvalue())), set(source_colors))
+
+    def test_avatar_palette_fetch_uses_github_image_and_no_fallback(self):
+        image = Image.new("RGB", (4, 4), "#705875")
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        with patch(
+            "scripts.update_profile.urllib.request.urlopen",
+            return_value=BytesIO(image_data.getvalue()),
+        ) as open_url:
+            palette = fetch_avatar_palette(
+                "https://avatars.githubusercontent.com/u/123?v=4"
+            )
+
+        self.assertEqual(palette, ["#705875"])
+        self.assertIn("size=128", open_url.call_args.args[0].full_url)
+        with self.assertRaises(RuntimeError):
+            fetch_avatar_palette("https://example.com/avatar.png")
+
+    def test_profile_palette_adapts_avatar_colors_for_each_theme(self):
+        source_palette = ["#705875", "#f1cdba", "#131113", "#967061"]
+        dark_palette = profile_palette_for_theme(source_palette, light=False)
+        light_palette = profile_palette_for_theme(source_palette, light=True)
+
+        self.assertNotEqual(dark_palette, light_palette)
+        self.assertEqual(len(dark_palette), len(source_palette))
+        self.assertEqual(len(light_palette), len(source_palette))
+        self.assertTrue(all(color not in {"#a5d6ff", "#ffa657"} for color in dark_palette))
+        self.assertTrue(all(color not in {"#0a3069", "#953800"} for color in light_palette))
 
     def test_runtime_uses_active_repo_version_file(self):
         class FakeApi:
@@ -170,6 +220,10 @@ class ProfileUpdateTests(unittest.TestCase):
             "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
             "hardware_hobbies": "Art, psychology, philosophy",
             "runtime": "Python 3.12",
+            "palette": (
+                "#a83858,#3378a0,#45a35a,#c99e2a,"
+                "#7c47aa,#219a98,#de5b89,#718937"
+            ),
             "latest_name": "ai-folder-organizer",
             "focus": "Local-first agents",
             "top_repo": "Marrow",
@@ -204,6 +258,10 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         card = next(
             element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("x") == "390"
+        )
+        light_card = next(
+            element for element in light_root.iter(f"{{{SVG_NS}}}text")
             if element.attrib.get("x") == "390"
         )
         labels = [
@@ -274,13 +332,15 @@ class ProfileUpdateTests(unittest.TestCase):
             element for element in root.iter(f"{{{SVG_NS}}}text")
             if element.attrib.get("class") == "ascii-art"
         )
+        dark_palette = profile_palette_for_theme(fields["palette"].split(","), light=False)
+        light_palette = profile_palette_for_theme(fields["palette"].split(","), light=True)
         self.assertEqual(
             {
                 element.attrib["fill"]
                 for element in portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            {"#a5d6ff", "#ffa657"},
+            set(dark_palette),
         )
         light_portrait = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
@@ -292,7 +352,27 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            {"#0a3069", "#953800"},
+            set(light_palette),
+        )
+        self.assertIn(f".key {{fill:{dark_palette[0]};}}", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn(f".value {{fill:{dark_palette[1]};}}", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn("#3fb950", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn("#f85149", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertEqual(
+            {
+                node.attrib["fill"]
+                for node in card.iter(f"{{{SVG_NS}}}tspan")
+                if node.attrib.get("class") == "key"
+            },
+            set(dark_palette),
+        )
+        self.assertEqual(
+            {
+                node.attrib["fill"]
+                for node in light_card.iter(f"{{{SVG_NS}}}tspan")
+                if node.attrib.get("class") == "key"
+            },
+            set(light_palette),
         )
         self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))

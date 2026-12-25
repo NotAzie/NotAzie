@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Install profile renderer dependencies
+        run: python3 -m pip install -r requirements.txt
       - name: Refresh profile SVGs
         # Set GH_REPOS_TOKEN (metadata:read), GH_PACKAGES_TOKEN (read:packages), and PROFILE_BIRTHDAY in Actions secrets.
         env:
