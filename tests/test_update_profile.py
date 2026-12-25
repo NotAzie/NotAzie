@@ -121,7 +121,7 @@ class ProfileUpdateTests(unittest.TestCase):
 
     def test_portrait_palette_brightens_without_changing_card_text(self):
         palette = ["#080808", "#705874", "#f4cfbc"]
-        brightened = brighten_portrait_palette(palette, amount=0.18)
+        brightened = brighten_portrait_palette(palette, amount=0.35)
         self.assertEqual(len(brightened), len(palette))
         for original, result in zip(palette, brightened):
             self.assertGreater(
@@ -358,21 +358,21 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         portrait_lines = ["".join(row.itertext()) for row in portrait]
         self.assertEqual(len(portrait_lines), 50)
-        self.assertEqual({len(line) for line in portrait_lines}, {64})
-        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 37)
+        self.assertEqual({len(line) for line in portrait_lines}, {72})
+        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 42)
         self.assertNotEqual(
             portrait_lines,
             ["".join(row.itertext()) for row in source_art],
         )
         self.assertEqual(portrait.get("font-size"), "9")
-        self.assertEqual(card.get("x"), "370")
+        self.assertEqual(card.get("x"), "415")
         self.assertEqual(
             {
                 element.attrib["fill"]
                 for element in portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(brighten_portrait_palette(fields["palette"].split(","), 0.18)),
+            set(brighten_portrait_palette(fields["palette"].split(","), 0.35)),
         )
         light_portrait = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
@@ -384,12 +384,12 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(brighten_portrait_palette(fields["palette"].split(","), 0.05)),
+            set(brighten_portrait_palette(fields["palette"].split(","), 0.12)),
         )
         first_content_row = next(row for row in portrait if "".join(row.itertext()).strip())
         self.assertEqual(
             first_content_row[0].attrib["fill"],
-            brighten_portrait_palette(fields["palette"].split(","), 0.18)[0],
+            brighten_portrait_palette(fields["palette"].split(","), 0.35)[0],
         )
         self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)

@@ -45,10 +45,10 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-CARD_X = 370
+CARD_X = 415
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
-ASCII_COLUMNS = 64
+ASCII_COLUMNS = 72
 ASCII_FONT_SIZE = 9
 ASCII_TOP = 50
 ASCII_LINE_HEIGHT = 9
@@ -335,7 +335,7 @@ def brighten_portrait_palette(palette: list[str], amount: float) -> list[str]:
             *(channel / 255 for channel in rgb)
         )
         lightness += (1 - lightness) * amount
-        saturation = min(1.0, saturation * 1.08)
+        saturation = min(1.0, saturation * 1.12)
         channels = colorsys.hls_to_rgb(hue, lightness, saturation)
         brightened.append(
             "#{:02x}{:02x}{:02x}".format(
@@ -904,6 +904,7 @@ def style_ascii_art(
                     linear_channels, (0.2126, 0.7152, 0.0722)
                 )
             )
+            brightness = brightness ** 1.2
             character = density_ramp[
                 round((1 - brightness) * (len(density_ramp) - 1))
             ]
@@ -1000,7 +1001,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     source_palette = fields["palette"].split(",")
     cadence_palette = profile_palette_for_theme(source_palette, light)
     portrait_palette = brighten_portrait_palette(
-        source_palette, amount=0.05 if light else 0.18
+        source_palette, amount=0.12 if light else 0.35
     )
     avatar_image = base64.b64decode(fields["avatar_image"], validate=True)
     style_ascii_art(root, source_palette, portrait_palette, avatar_image)
