@@ -1,5 +1,5 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NotAzie/NotAzie/main/dark_mode.svg?v=98e4682">
-  <img alt="NotAzie's GitHub Profile README" src="https://raw.githubusercontent.com/NotAzie/NotAzie/main/light_mode.svg?v=98e4682">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NotAzie/NotAzie/main/dark_mode.svg?v=b3f5a9d">
+  <img alt="NotAzie's GitHub Profile README" src="https://raw.githubusercontent.com/NotAzie/NotAzie/main/light_mode.svg?v=b3f5a9d">
 </picture>
 <!-- Profile stats refresh daily. Add Actions secrets PROFILE_BIRTHDAY (YYYY-MM-DD), GH_PACKAGES_TOKEN (read:packages), and GH_REPOS_TOKEN (metadata:read for all owned repositories). -->
