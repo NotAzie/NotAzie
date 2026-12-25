@@ -1,15 +1,21 @@
+import base64
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts.update_profile import (
     age_text,
     add_months,
+    get_build_status,
+    get_code_stats,
     get_package_count,
+    get_runtime,
     get_total_repo_count,
+    infer_focus,
+    make_sparkline,
     render_svg,
 )
 
@@ -55,6 +61,100 @@ class ProfileUpdateTests(unittest.TestCase):
             ),
         )
 
+    def test_sparkline_has_one_glyph_per_week(self):
+        sparkline = make_sparkline([0, 1, 2, 4, 0, 8, 2, 0])
+        self.assertEqual(len(sparkline), 8)
+        self.assertEqual(sparkline[0], "·")
+        self.assertEqual(sparkline[5], "█")
+        self.assertEqual(make_sparkline([]), "········")
+
+    def test_runtime_uses_active_repo_version_file(self):
+        class FakeApi:
+            def get(self, path, *, token=None):
+                if path.endswith("/contents"):
+                    return [{"name": ".python-version", "type": "file"}]
+                return {
+                    "encoding": "base64",
+                    "content": base64.b64encode(b"3.12.4").decode(),
+                }
+
+        self.assertEqual(
+            get_runtime(FakeApi(), {"name": "project", "language": "Python"}),
+            "Python 3.12",
+        )
+
+    def test_build_status_reads_latest_completed_main_run(self):
+        class FakeApi:
+            request = None
+
+            def get(self, path, *, token=None):
+                self.request = path
+                return {"workflow_runs": [{"conclusion": "success"}]}
+
+        api = FakeApi()
+        self.assertEqual(get_build_status(api), "Passing")
+        self.assertEqual(
+            api.request,
+            "/repos/NotAzie/NotAzie/actions/runs"
+            "?branch=main&status=completed&per_page=1",
+        )
+
+    def test_top_repo_counts_authored_commits_and_skips_profile_repo(self):
+        class FakeApi:
+            def graphql(self, query, variables):
+                repo = variables["repo"]
+                commit_counts = {"Marrow": 2, "sonic-oracle": 1, "NotAzie": 4}
+                committed_date = (
+                    datetime.now(timezone.utc) - timedelta(days=1)
+                ).isoformat()
+                edges = [
+                    {
+                        "node": {
+                            "additions": 3,
+                            "deletions": 1,
+                            "committedDate": committed_date,
+                        }
+                    }
+                    for _ in range(commit_counts.get(repo, 0))
+                ]
+                return {
+                    "repository": {
+                        "defaultBranchRef": {
+                            "target": {
+                                "history": {
+                                    "edges": edges,
+                                    "pageInfo": {
+                                        "hasNextPage": False,
+                                        "endCursor": None,
+                                    },
+                                }
+                            }
+                        }
+                    }
+                }
+
+        self.assertEqual(
+            get_code_stats(
+                FakeApi(),
+                [
+                    {"name": "NotAzie"},
+                    {"name": "Marrow"},
+                    {"name": "sonic-oracle"},
+                ],
+                "author-id",
+            ),
+            (7, 21, 7, "Marrow", "·······█"),
+        )
+        self.assertEqual(
+            infer_focus(
+                {
+                    "description": "Persistent local-first autonomous agent experiment",
+                    "language": "Python",
+                }
+            ),
+            "Local-first agents",
+        )
+
     def test_svg_updates_existing_rows_without_links(self):
         fields = {
             "os": "Win 10/11, Android 12+, Linux",
@@ -69,7 +169,10 @@ class ProfileUpdateTests(unittest.TestCase):
             "real": "HI, TA, EN, UR, AR, DE(l)",
             "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
             "hardware_hobbies": "Art, psychology, philosophy",
+            "runtime": "Python 3.12",
             "latest_name": "ai-folder-organizer",
+            "focus": "Local-first agents",
+            "top_repo": "Marrow",
             "packages": "3",
             "email": "az@example.com",
             "linkedin": "mohammed-mazin-ullah",
@@ -79,6 +182,8 @@ class ProfileUpdateTests(unittest.TestCase):
             "contributed": "1",
             "merged_prs": "2",
             "active_days": "40",
+            "cadence": "··▂▄█▆▃▁",
+            "build_status": "Passing",
             "commits": "951",
             "loc": "1,234",
             "additions": "2,345",
@@ -101,6 +206,11 @@ class ProfileUpdateTests(unittest.TestCase):
             element for element in root.iter(f"{{{SVG_NS}}}text")
             if element.attrib.get("x") == "390"
         )
+        labels = [
+            node.text
+            for node in card.iter(f"{{{SVG_NS}}}tspan")
+            if node.attrib.get("class") == "key"
+        ]
         aligned_values = [
             (node.attrib["x"], node.attrib.get("text-anchor"))
             for node in card.iter(f"{{{SVG_NS}}}tspan")
@@ -108,6 +218,22 @@ class ProfileUpdateTests(unittest.TestCase):
         ]
 
         self.assertIn("Languages.Programming", content)
+        self.assertIn("System", content)
+        self.assertIn("Runtime/Toolchain", content)
+        self.assertIn("Python 3.12", content)
+        self.assertIn("Focus", content)
+        self.assertIn("Local-first agents", content)
+        self.assertIn("Top Repo", content)
+        self.assertIn("Marrow", content)
+        self.assertIn("Commit Cadence", content)
+        self.assertIn("··▂▄█▆▃▁", content)
+        self.assertIn("Build / CI", content)
+        self.assertIn("Passing", content)
+        self.assertEqual(labels.count("System"), 1)
+        self.assertNotIn("OS", labels)
+        self.assertLess(labels.index("Runtime/Toolchain"), labels.index("Top Repo"))
+        self.assertLess(labels.index("Top Repo"), labels.index("Packages"))
+        self.assertLess(labels.index("Commit Cadence"), labels.index("Build / CI"))
         self.assertIn("18 years, 9 months, 21 days", content)
         self.assertIn("Building", content)
         self.assertIn("ai-folder-organizer", content)

@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import base64
 import calendar
 import copy
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -82,6 +84,11 @@ class GitHub:
                 raise RuntimeError(
                     "GH_REPOS_TOKEN cannot list all owned repositories. Grant it "
                     "read-only metadata access to all repositories."
+                ) from error
+            if error.code == 403 and "/actions/runs" in url:
+                raise RuntimeError(
+                    "GitHub Actions status requires the workflow token to have "
+                    "actions:read permission."
                 ) from error
             raise RuntimeError(
                 f"GitHub API returned HTTP {error.code} for {url}: {details}"
@@ -182,7 +189,22 @@ def get_package_count(api: GitHub) -> int:
     return len(packages)
 
 
-def get_contribution_data(api: GitHub, start: date, end: date) -> tuple[str, int, int]:
+def make_sparkline(values: list[int], points: int = 8) -> str:
+    levels = "▁▂▃▄▅▆▇█"
+    values = values[-points:] if points else []
+    values = [0] * max(0, points - len(values)) + values
+    maximum = max(values, default=0)
+    if not maximum:
+        return "·" * points
+    return "".join(
+        "·" if value == 0 else levels[round(value / maximum * (len(levels) - 1))]
+        for value in values
+    )
+
+
+def get_contribution_data(
+    api: GitHub, start: date, end: date
+) -> tuple[str, int, int]:
     query = """
     query($login: String!, $from: DateTime!, $to: DateTime!) {
       user(login: $login) {
@@ -252,7 +274,120 @@ def get_search_count(api: GitHub, query: str) -> int:
     return api.get(path)["total_count"]
 
 
-def get_code_stats(api: GitHub, repos: list[dict], author_id: str) -> tuple[int, int, int]:
+def read_repo_file(api: GitHub, repo: dict, path: str) -> str:
+    data = api.get(
+        f"/repos/{USERNAME}/{repo['name']}/contents/{urllib.parse.quote(path)}"
+    )
+    if not isinstance(data, dict) or data.get("encoding") != "base64":
+        return ""
+    content = data.get("content")
+    return base64.b64decode(content).decode("utf-8", errors="replace") if content else ""
+
+
+def get_runtime(api: GitHub, repo: dict) -> str:
+    contents = api.get(f"/repos/{USERNAME}/{repo['name']}/contents")
+    if not isinstance(contents, list):
+        raise RuntimeError(f"Expected repository file listing for {repo['name']}.")
+    names = {item.get("name") for item in contents if item.get("type") == "file"}
+    language = repo.get("language") or ""
+
+    if language == "Python":
+        for filename in (".python-version", "runtime.txt", ".tool-versions"):
+            if filename in names:
+                text = read_repo_file(api, repo, filename)
+                match = re.search(r"(?m)^\s*(?:python-?)?\s*v?(\d+\.\d+)", text)
+                if match:
+                    return f"Python {match.group(1)}"
+        if "pyproject.toml" in names:
+            text = read_repo_file(api, repo, "pyproject.toml")
+            requirement = re.search(
+                r"""requires-python\s*=\s*["']([^"']+)""", text, re.IGNORECASE
+            )
+            version = re.search(r"(\d+\.\d+)", requirement.group(1)) if requirement else None
+            if version:
+                suffix = "+" if any(symbol in requirement.group(1) for symbol in (">", ",")) else ""
+                return f"Python {version.group(1)}{suffix}"
+        return "Python 3 (unpinned)"
+
+    if language in {"JavaScript", "TypeScript"}:
+        for filename in (".nvmrc", ".node-version", ".tool-versions"):
+            if filename in names:
+                text = read_repo_file(api, repo, filename)
+                match = re.search(r"(?m)^\s*(?:nodejs?\s+)?v?(\d+)", text, re.IGNORECASE)
+                if match:
+                    return f"Node.js {match.group(1)}"
+        if "package.json" in names:
+            package = json.loads(read_repo_file(api, repo, "package.json"))
+            node_engine = package.get("engines", {}).get("node", "")
+            version = re.search(r"(\d+)", node_engine)
+            if version:
+                return f"Node.js {version.group(1)}"
+        return "Node.js (unpinned)"
+
+    if language == "Go" and "go.mod" in names:
+        text = read_repo_file(api, repo, "go.mod")
+        version = re.search(r"(?m)^go\s+(\d+\.\d+)", text)
+        if version:
+            return f"Go {version.group(1)}"
+    if language == "Rust":
+        for filename in ("rust-toolchain.toml", "rust-toolchain"):
+            if filename in names:
+                text = read_repo_file(api, repo, filename)
+                version = re.search(r"\b(?:channel\s*=\s*)?[\"']?(\d+\.\d+)", text)
+                if version:
+                    return f"Rust {version.group(1)}"
+                if "stable" in text or "nightly" in text:
+                    return f"Rust {('nightly' if 'nightly' in text else 'stable')}"
+        return "Rust (unpinned)"
+
+    return f"{language} (version unpinned)" if language else "Not detected"
+
+
+def infer_focus(repo: dict) -> str:
+    description = " ".join((repo.get("description") or "").split())
+    lowered = description.lower()
+    if "local-first" in lowered and "agent" in lowered:
+        return "Local-first agents"
+    if "agent" in lowered or "autonomous" in lowered:
+        return "Autonomous systems"
+    if "music" in lowered or "acoustic" in lowered:
+        return "Music intelligence"
+    if "compiler" in lowered:
+        return "Compiler tooling"
+    if "horror" in lowered:
+        return "Interactive horror"
+    if not description:
+        return f"{repo.get('language') or 'Software'} projects"
+    words = description.split()
+    focus = " ".join(words[:5])
+    return focus if len(focus) <= 36 else focus[:33].rsplit(" ", 1)[0]
+
+
+def get_build_status(api: GitHub) -> str:
+    result = api.get(
+        f"/repos/{USERNAME}/{USERNAME}/actions/runs"
+        "?branch=main&status=completed&per_page=1"
+    )
+    if not isinstance(result, dict):
+        raise RuntimeError("Expected workflow run data from GitHub Actions API.")
+    runs = result.get("workflow_runs")
+    if not isinstance(runs, list):
+        raise RuntimeError("GitHub Actions response is missing workflow runs.")
+    if not runs:
+        return "No runs"
+    conclusion = runs[0].get("conclusion")
+    return {
+        "success": "Passing",
+        "failure": "Failing",
+        "cancelled": "Cancelled",
+        "timed_out": "Timed out",
+        "action_required": "Action needed",
+    }.get(conclusion, "Unknown")
+
+
+def get_code_stats(
+    api: GitHub, repos: list[dict], author_id: str, end: date | None = None
+) -> tuple[int, int, int, str, str]:
     query = """
     query($owner: String!, $repo: String!, $authorId: ID!, $cursor: String) {
       repository(owner: $owner, name: $repo) {
@@ -260,7 +395,7 @@ def get_code_stats(api: GitHub, repos: list[dict], author_id: str) -> tuple[int,
           target {
             ... on Commit {
               history(first: 100, after: $cursor, author: {id: $authorId}) {
-                edges { node { additions deletions } }
+                edges { node { additions deletions committedDate } }
                 pageInfo { endCursor hasNextPage }
               }
             }
@@ -270,8 +405,13 @@ def get_code_stats(api: GitHub, repos: list[dict], author_id: str) -> tuple[int,
     }
     """
     commit_count = additions = deletions = 0
+    top_repo = ""
+    top_repo_commits = 0
+    weekly_counts = [0] * 8
+    end = end or datetime.now(timezone.utc).date()
     for repo in repos:
         cursor = None
+        repo_commit_count = 0
         while True:
             data = api.graphql(
                 query,
@@ -289,13 +429,29 @@ def get_code_stats(api: GitHub, repos: list[dict], author_id: str) -> tuple[int,
                 break
             edges = history["edges"]
             commit_count += len(edges)
+            repo_commit_count += len(edges)
             additions += sum(edge["node"]["additions"] for edge in edges)
             deletions += sum(edge["node"]["deletions"] for edge in edges)
+            for edge in edges:
+                commit_date = datetime.fromisoformat(
+                    edge["node"]["committedDate"].replace("Z", "+00:00")
+                ).date()
+                days_ago = (end - commit_date).days
+                if 0 <= days_ago < 56:
+                    weekly_counts[7 - days_ago // 7] += 1
             page = history["pageInfo"]
             if not page["hasNextPage"]:
                 break
             cursor = page["endCursor"]
-    return commit_count, additions, deletions
+        if (
+            repo["name"] != USERNAME
+            and not repo.get("fork")
+            and not repo.get("archived")
+            and repo_commit_count > top_repo_commits
+        ):
+            top_repo = repo["name"]
+            top_repo_commits = repo_commit_count
+    return commit_count, additions, deletions, top_repo, make_sparkline(weekly_counts)
 
 
 def make_tspan(
@@ -336,17 +492,35 @@ def unwrap_links(element: ET.Element) -> None:
 
 def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element:
     children = list(card_text)
-    start = next((
-        index for index, child in enumerate(children)
-        if child.tag == f"{{{SVG_NS}}}tspan"
-        and child.attrib.get("x") == "390"
-        and child.attrib.get("y") == str(y)
-        and child.text == ". "
-    ), None)
+    start = None
+    for index, child in enumerate(children[:-1]):
+        if (
+            child.tag == f"{{{SVG_NS}}}tspan"
+            and child.attrib.get("x") == "390"
+            and child.text == ". "
+            and (
+                child.attrib.get("y") == str(y)
+                or (
+                    children[index + 1].attrib.get("class") == "key"
+                    and children[index + 1].text == label
+                )
+            )
+        ):
+            start = index
+            child.set("y", str(y))
+            break
     if start is None:
         marker = make_tspan(". ", css_class="cc", x=390, y=y)
-        card_text.append(marker)
-        start = len(card_text) - 1
+        start = next(
+            (
+                index for index, child in enumerate(children)
+                if child.attrib.get("x") == "390"
+                and child.attrib.get("y") is not None
+                and float(child.attrib["y"]) > y
+            ),
+            len(children),
+        )
+        card_text.insert(start, marker)
         children = list(card_text)
     end = next(
         (
@@ -378,6 +552,17 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
     dot_count = max(1, int((value_start - label_end) / MONO_CHAR_WIDTH) - 1)
     dots_node.text = "." * dot_count
     return value_node
+
+
+def set_section_heading_y(card_text: ET.Element, heading: str, y: int) -> None:
+    text = f"- {heading} "
+    node = next(
+        element for element in card_text
+        if element.tag == f"{{{SVG_NS}}}tspan"
+        and element.attrib.get("x") == "390"
+        and element.text == text
+    )
+    node.set("y", str(y))
 
 
 def remove_row(card_text: ET.Element, y: int) -> None:
@@ -500,26 +685,30 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
     )
     style_ascii_art(root, light="light" in path.name)
+    set_section_heading_y(card_text, "Contact", 326)
     remove_row(card_text, 510)
     remove_row(card_text, 492)
     rows = (
-        (50, "OS", fields["os"]),
-        (68, "Uptime", fields["uptime"]),
-        (86, "Host", fields["host"]),
-        (104, "Kernel", fields["kernel"]),
-        (122, "DE / WM", fields["desktop"]),
-        (140, "Shell / Term", fields["terminal"]),
-        (158, "IDE", fields["ide"]),
+        (50, "System", fields["os"]),
+        (66, "Uptime", fields["uptime"]),
+        (82, "Host", fields["host"]),
+        (98, "Kernel", fields["kernel"]),
+        (114, "DE / WM", fields["desktop"]),
+        (130, "Shell / Term", fields["terminal"]),
+        (146, "IDE", fields["ide"]),
+        (162, "Runtime/Toolchain", fields["runtime"]),
         (178, "Languages.Programming", fields["programming"]),
-        (196, "Languages.Computer", fields["computer"]),
-        (214, "Languages.Real", fields["real"]),
-        (234, "Hobbies.Software", fields["software_hobbies"]),
-        (252, "Hobbies.Hardware", fields["hardware_hobbies"]),
-        (274, "Building", fields["latest_name"]),
-        (292, "Packages", fields["packages"]),
-        (338, "Email.Personal", fields["email"]),
-        (356, "LinkedIn", fields["linkedin"]),
-        (374, "Discord", fields["discord"]),
+        (194, "Languages.Computer", fields["computer"]),
+        (210, "Languages.Real", fields["real"]),
+        (226, "Hobbies.Software", fields["software_hobbies"]),
+        (242, "Hobbies.Hardware", fields["hardware_hobbies"]),
+        (258, "Building", fields["latest_name"]),
+        (274, "Focus", fields["focus"]),
+        (290, "Top Repo", fields["top_repo"]),
+        (306, "Packages", fields["packages"]),
+        (344, "Email.Personal", fields["email"]),
+        (360, "LinkedIn", fields["linkedin"]),
+        (376, "Discord", fields["discord"]),
         (392, "Instagram", fields["instagram"]),
         (
             438,
@@ -528,10 +717,12 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
             f"Merged PRs: {fields['merged_prs']}",
         ),
         (
-            456,
+            454,
             "Commits",
             f"{fields['commits']} | Active days (past year): {fields['active_days']}",
         ),
+        (470, "Commit Cadence", fields["cadence"]),
+        (502, "Build / CI", fields["build_status"]),
     )
     for y, label, value in rows:
         set_row(card_text, y, label, value)
@@ -539,7 +730,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     loc_text = (
         f"{fields['loc']} ( {fields['additions']}++, {fields['deletions']}-- )"
     )
-    loc_row = set_row(card_text, 474, "Lines of Code on GitHub", loc_text)
+    loc_row = set_row(card_text, 486, "Lines of Code on GitHub", loc_text)
     loc_row.text = f"{fields['loc']} ( "
     loc_row.append(make_tspan(f"{fields['additions']}++", css_class="addColor"))
     loc_row.append(make_tspan(", ", css_class="value"))
@@ -566,9 +757,24 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
     profile = api.get(f"/users/{USERNAME}")
     start = today - timedelta(days=365)
     author_id, contributed, active_days = get_contribution_data(api, start, today)
-    code_commits, additions, deletions = get_code_stats(api, repos, author_id)
+    code_commits, additions, deletions, top_repo_name, cadence = get_code_stats(
+        api, repos, author_id
+    )
     languages = get_language_totals(api, repos)
-    latest = max(repos, key=lambda repo: repo.get("pushed_at") or "")
+    active_repos = [
+        repo for repo in repos
+        if repo["name"] != USERNAME and not repo.get("fork") and not repo.get("archived")
+    ]
+    if not active_repos:
+        raise RuntimeError(f"No active public repositories found for {USERNAME}.")
+    latest = max(active_repos, key=lambda repo: repo.get("pushed_at") or "")
+    top_repo = next(
+        (repo for repo in active_repos if repo["name"] == top_repo_name),
+        latest,
+    )
+    runtime = get_runtime(api, top_repo)
+    focus = infer_focus(top_repo)
+    build_status = get_build_status(api)
     merged_prs = get_search_count(api, f"author:{USERNAME} is:pr is:merged")
     email = profile.get("email") or ""
 
@@ -583,9 +789,12 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
         "hardware_hobbies": "Art, psychology, philosophy",
         "uptime": age_text(birthday, today),
+        "runtime": runtime,
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),
         "latest_name": latest["name"],
+        "focus": focus,
+        "top_repo": top_repo["name"],
         "packages": str(package_count),
         "email": email,
         "linkedin": "mohammed-mazin-ullah",
@@ -595,6 +804,8 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "contributed": str(contributed),
         "merged_prs": f"{merged_prs:,}",
         "active_days": f"{active_days:,}",
+        "cadence": cadence,
+        "build_status": build_status,
         "commits": f"{code_commits:,}",
         "loc": f"{additions - deletions:,}",
         "additions": f"{additions:,}",
