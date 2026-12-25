@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the profile-card SVGs from public GitHub data."""
+"""Refresh profile-card SVGs from GitHub profile and repository metadata."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-VALUE_X = 620
+VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 8.4
 
 
@@ -76,6 +76,11 @@ class GitHub:
                 raise RuntimeError(
                     "GitHub Packages could not be read. Set the repository secret "
                     "GH_PACKAGES_TOKEN to a token with read:packages access."
+                ) from error
+            if error.code == 403 and "/user/repos?" in url:
+                raise RuntimeError(
+                    "GH_REPOS_TOKEN cannot list all owned repositories. Grant it "
+                    "read-only metadata access to all repositories."
                 ) from error
             raise RuntimeError(
                 f"GitHub API returned HTTP {error.code} for {url}: {details}"
@@ -141,6 +146,21 @@ def age_text(birthday: date, today: date) -> str:
 def get_repositories(api: GitHub) -> list[dict]:
     repos = paginated_get(api, f"/users/{USERNAME}/repos?type=owner&sort=pushed")
     return [repo for repo in repos if repo.get("visibility", "public") == "public"]
+
+
+def get_total_repo_count(api: GitHub) -> int:
+    token = os.environ.get("GH_REPOS_TOKEN")
+    if not token:
+        raise RuntimeError(
+            "Set GH_REPOS_TOKEN to a token with read-only metadata access to all owned "
+            "repositories so the profile can count private repos."
+        )
+    repos = paginated_get(
+        api,
+        "/user/repos?affiliation=owner&visibility=all",
+        token=token,
+    )
+    return len(repos)
 
 
 def get_package_count(api: GitHub) -> int:
@@ -284,6 +304,7 @@ def make_tspan(
     x: int | None = None,
     y: int | None = None,
     font_size: int | None = None,
+    text_anchor: str | None = None,
 ) -> ET.Element:
     attrs: dict[str, str] = {}
     if css_class:
@@ -294,6 +315,8 @@ def make_tspan(
         attrs["y"] = str(y)
     if font_size is not None:
         attrs["font-size"] = str(font_size)
+    if text_anchor is not None:
+        attrs["text-anchor"] = text_anchor
     node = ET.Element(f"{{{SVG_NS}}}tspan", attrs)
     node.text = text
     return node
@@ -338,12 +361,20 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
 
     label_node = make_tspan(label, css_class="key")
     dots_node = make_tspan("", css_class="cc")
-    value_node = make_tspan(value, css_class="value", x=VALUE_X, y=y, font_size=12)
+    value_node = make_tspan(value, css_class="value", y=y, font_size=12)
     for offset, node in enumerate((label_node, dots_node, value_node), start=1):
         card_text.insert(start + offset, node)
 
     label_end = 406 + len(label) * MONO_CHAR_WIDTH
-    dot_count = max(1, int((VALUE_X - label_end) / MONO_CHAR_WIDTH) - 1)
+    font_size = 12.0
+    value_start = VALUE_RIGHT - len(value) * font_size * 0.6
+    while font_size > 9.0 and value_start < label_end + 16:
+        font_size -= 0.5
+        value_start = VALUE_RIGHT - len(value) * font_size * 0.6
+    value_node.set("font-size", str(font_size))
+    value_node.set("x", str(VALUE_RIGHT))
+    value_node.set("text-anchor", "end")
+    dot_count = max(1, int((value_start - label_end) / MONO_CHAR_WIDTH) - 1)
     dots_node.text = "." * dot_count
     return value_node
 
@@ -419,7 +450,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         (
             438,
             "Repos",
-            f"{fields['repos']} public {{Contributed: {fields['contributed']}}} | "
+            f"{fields['repos']} {{Contributed: {fields['contributed']}}} | "
             f"Merged PRs: {fields['merged_prs']}",
         ),
         (
@@ -431,7 +462,10 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     for y, label, value in rows:
         set_row(card_text, y, label, value)
 
-    loc_row = set_row(card_text, 474, "Lines of Code on GitHub", "")
+    loc_text = (
+        f"{fields['loc']} ( {fields['additions']}++, {fields['deletions']}-- )"
+    )
+    loc_row = set_row(card_text, 474, "Lines of Code on GitHub", loc_text)
     loc_row.text = f"{fields['loc']} ( "
     loc_row.append(make_tspan(f"{fields['additions']}++", css_class="addColor"))
     loc_row.append(make_tspan(", ", css_class="value"))
@@ -449,6 +483,7 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         )
     birthday = date.fromisoformat(birthday_raw)
     today = datetime.now(timezone.utc).date()
+    total_repos = get_total_repo_count(api)
     package_count = get_package_count(api)
     repos = get_repositories(api)
     if not repos:
@@ -471,8 +506,8 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "terminal": "TTY, Bash, Kitty",
         "ide": "VS Code, JetBrains, Vim/Neovim",
         "real": "HI, TA, EN, UR, AR, DE(l)",
-        "software_hobbies": "Discord bots, FNF modding, net diving, ricing",
-        "hardware_hobbies": "Art, psych, phil",
+        "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
+        "hardware_hobbies": "Art, psychology, philosophy",
         "uptime": age_text(birthday, today),
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),
@@ -482,7 +517,7 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "linkedin": "mohammed-mazin-ullah",
         "discord": "2__o.",
         "instagram": "a._zix",
-        "repos": str(len(repos)),
+        "repos": str(total_repos),
         "contributed": str(contributed),
         "merged_prs": f"{merged_prs:,}",
         "active_days": f"{active_days:,}",

@@ -9,6 +9,7 @@ from scripts.update_profile import (
     age_text,
     add_months,
     get_package_count,
+    get_total_repo_count,
     render_svg,
 )
 
@@ -30,6 +31,30 @@ class ProfileUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "GH_PACKAGES_TOKEN"):
                 get_package_count(None)
 
+    def test_total_repo_count_requires_read_only_repo_token(self):
+        with patch.dict("os.environ", {"GH_REPOS_TOKEN": ""}):
+            with self.assertRaisesRegex(RuntimeError, "GH_REPOS_TOKEN"):
+                get_total_repo_count(None)
+
+    def test_total_repo_count_lists_all_owned_repositories(self):
+        class FakeApi:
+            request = None
+
+            def get(self, path, *, token=None):
+                self.request = (path, token)
+                return [{"name": "public"}, {"name": "private"}]
+
+        api = FakeApi()
+        with patch.dict("os.environ", {"GH_REPOS_TOKEN": "metadata-token"}):
+            self.assertEqual(get_total_repo_count(api), 2)
+        self.assertEqual(
+            api.request,
+            (
+                "/user/repos?affiliation=owner&visibility=all&per_page=100&page=1",
+                "metadata-token",
+            ),
+        )
+
     def test_svg_updates_existing_rows_without_links(self):
         fields = {
             "os": "Win 10/11, Android 12+, Linux",
@@ -39,18 +64,18 @@ class ProfileUpdateTests(unittest.TestCase):
             "desktop": "Hyprland, KDE",
             "terminal": "TTY, Bash, Kitty",
             "ide": "VS Code, JetBrains, Vim/Neovim",
-            "programming": "Python, TypeScript, JavaScript",
+            "programming": "Python, TypeScript, JavaScript, Lean",
             "computer": "CSS, HTML, JSON",
             "real": "HI, TA, EN, UR, AR, DE(l)",
-            "software_hobbies": "Discord bots, FNF modding, net diving, ricing",
-            "hardware_hobbies": "Art, psych, phil",
+            "software_hobbies": "Discord bots, FNF mods, net diving, ricing",
+            "hardware_hobbies": "Art, psychology, philosophy",
             "latest_name": "ai-folder-organizer",
             "packages": "3",
             "email": "az@example.com",
             "linkedin": "mohammed-mazin-ullah",
             "discord": "2__o.",
             "instagram": "a._zix",
-            "repos": "19",
+            "repos": "43",
             "contributed": "1",
             "merged_prs": "2",
             "active_days": "40",
@@ -76,7 +101,7 @@ class ProfileUpdateTests(unittest.TestCase):
             if element.attrib.get("x") == "390"
         )
         aligned_values = [
-            node.attrib["x"]
+            (node.attrib["x"], node.attrib.get("text-anchor"))
             for node in card.iter(f"{{{SVG_NS}}}tspan")
             if node.attrib.get("class") == "value" and node.attrib.get("x")
         ]
@@ -89,13 +114,19 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertIn("a._zix", content)
         self.assertIn("Vim/Neovim", content)
         self.assertIn("HI, TA, EN, UR, AR, DE(l)", content)
+        self.assertIn("Art, psychology, philosophy", content)
+        self.assertIn("Discord bots, FNF mods, net diving, ricing", content)
+        self.assertIn("43 {Contributed: 1}", content)
+        self.assertNotIn("19 public", content)
+        self.assertIn("Python, TypeScript, JavaScript, Lean", content)
         self.assertNotIn("Latest Repo", content)
         self.assertNotIn("https://", content)
         self.assertEqual(content.count("Merged PRs"), 1)
         self.assertEqual(content.count("Active days"), 1)
         self.assertFalse(any(element.tag == f"{{{SVG_NS}}}a" for element in root.iter()))
         self.assertFalse(any("href" in element.attrib for element in root.iter()))
-        self.assertEqual(aligned_values, ["620"] * len(aligned_values))
+        self.assertTrue(aligned_values)
+        self.assertEqual(aligned_values, [("970", "end")] * len(aligned_values))
         self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
         self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))

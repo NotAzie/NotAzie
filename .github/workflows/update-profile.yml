@@ -16,9 +16,10 @@ jobs:
         with:
           ref: main
       - name: Refresh profile SVGs
-        # Set GH_PACKAGES_TOKEN (read:packages) and PROFILE_BIRTHDAY (YYYY-MM-DD) in repository Actions secrets.
+        # Set GH_REPOS_TOKEN (metadata:read), GH_PACKAGES_TOKEN (read:packages), and PROFILE_BIRTHDAY in Actions secrets.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPOS_TOKEN: ${{ secrets.GH_REPOS_TOKEN }}
           GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
           PROFILE_BIRTHDAY: ${{ secrets.PROFILE_BIRTHDAY }}
         run: python3 scripts/update_profile.py
