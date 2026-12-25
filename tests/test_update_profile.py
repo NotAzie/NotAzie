@@ -353,7 +353,8 @@ class ProfileUpdateTests(unittest.TestCase):
             portrait_lines,
             ["".join(row.itertext()) for row in source_art],
         )
-        self.assertEqual(portrait.get("font-size"), "8")
+        self.assertEqual(portrait.get("font-size"), "9")
+        self.assertEqual(card.get("x"), "380")
         self.assertEqual(
             {
                 element.attrib["fill"]

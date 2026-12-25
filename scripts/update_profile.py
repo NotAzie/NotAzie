@@ -45,13 +45,13 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-CARD_X = 345
+CARD_X = 380
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
 ASCII_COLUMNS = 64
-ASCII_FONT_SIZE = 8
-ASCII_TOP = 72
-ASCII_LINE_HEIGHT = 8
+ASCII_FONT_SIZE = 9
+ASCII_TOP = 50
+ASCII_LINE_HEIGHT = 9
 ASCII_CELL_ASPECT = 0.6
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
@@ -974,8 +974,9 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if "Az@NotAzie" in "".join(element.itertext())
     )
-    for element in (card_text, *card_text.iter()):
-        if element.attrib.get("x") == "390":
+    previous_card_x = card_text.attrib.get("x")
+    for element in card_text.iter():
+        if element.attrib.get("x") == previous_card_x:
             element.set("x", str(CARD_X))
     light = "light" in path.name
     source_palette = fields["palette"].split(",")
