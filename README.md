@@ -4,3 +4,4 @@
     <img alt="NotAzie's GitHub Profile README" src="https://raw.githubusercontent.com/NotAzie/NotAzie/main/light_mode.svg">
   </picture>
 </a>
+<!-- Profile stats refresh daily. Add Actions secrets PROFILE_BIRTHDAY (YYYY-MM-DD) and GH_PACKAGES_TOKEN (read:packages). -->

@@ -1,0 +1,33 @@
+name: Update profile card
+
+on:
+  schedule:
+    - cron: "15 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Refresh profile SVGs
+        # Set GH_PACKAGES_TOKEN (read:packages) and PROFILE_BIRTHDAY (YYYY-MM-DD) in repository Actions secrets.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+          PROFILE_BIRTHDAY: ${{ secrets.PROFILE_BIRTHDAY }}
+        run: python3 scripts/update_profile.py
+      - name: Commit refreshed profile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dark_mode.svg light_mode.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Update profile card"
+            git push
+          fi
