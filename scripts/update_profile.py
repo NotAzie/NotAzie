@@ -54,6 +54,7 @@ ASCII_TOP = 50
 ASCII_LINE_HEIGHT = 9
 ASCII_CELL_ASPECT = 0.6
 ASCII_DENSITY_RAMP = " .,:;irsXA253hMHGS#9B&@"
+CADENCE_WEEKS = 26
 MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
 
 
@@ -309,47 +310,6 @@ def color_contrast(first: tuple[int, int, int], second: tuple[int, int, int]) ->
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
-    if not palette or any(
-        not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in palette
-    ):
-        raise RuntimeError("A valid image-derived profile palette is required.")
-
-    background = (246, 248, 250) if light else (22, 27, 34)
-    minimum_contrast = 3.0
-    adjusted = []
-    for color in palette:
-        rgb = tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
-        hue, original_lightness, saturation = colorsys.rgb_to_hls(
-            *(channel / 255 for channel in rgb)
-        )
-
-        def color_at(lightness: float) -> tuple[int, int, int]:
-            return tuple(
-                round(channel * 255)
-                for channel in colorsys.hls_to_rgb(hue, lightness, saturation)
-            )
-
-        lightness = original_lightness
-        if color_contrast(color_at(lightness), background) < minimum_contrast:
-            lower, upper = (0.0, lightness) if light else (lightness, 1.0)
-            for _ in range(24):
-                candidate_lightness = (lower + upper) / 2
-                if color_contrast(color_at(candidate_lightness), background) >= minimum_contrast:
-                    if light:
-                        lower = candidate_lightness
-                    else:
-                        upper = candidate_lightness
-                else:
-                    if light:
-                        upper = candidate_lightness
-                    else:
-                        lower = candidate_lightness
-            lightness = lower if light else upper
-        adjusted.append("#{0:02x}{1:02x}{2:02x}".format(*color_at(lightness)))
-    return adjusted
-
-
 def brighten_portrait_palette(palette: list[str], amount: float) -> list[str]:
     brightened = []
     for color in palette:
@@ -368,52 +328,36 @@ def brighten_portrait_palette(palette: list[str], amount: float) -> list[str]:
     return brightened
 
 
-def make_sparkline(values: list[int], points: int = 8) -> str:
-    levels = "▁▂▃▄▅▆▇█"
-    values = values[-points:] if points else []
-    values = [0] * max(0, points - len(values)) + values
-    if any(value < 0 for value in values):
-        raise ValueError("Commit cadence values cannot be negative.")
-    maximum = max(values, default=0)
-    if not maximum:
-        return "·" * points
-    return "".join(
-        "·" if value == 0 else levels[round(value / maximum * (len(levels) - 1))]
-        for value in values
-    )
-
-
 def parse_cadence_data(data: str) -> list[int]:
     if re.fullmatch(r"\d+(?:,\d+)*", data):
         return [int(value) for value in data.split(",")]
-
-    legacy_levels = "·▁▂▃▄▅▆▇█"
-    if data and all(character in legacy_levels for character in data):
-        return [legacy_levels.index(character) for character in data]
     raise RuntimeError("Commit cadence must contain non-negative weekly counts.")
 
 
 def set_cadence_bars(
-    root: ET.Element, values: list[int], y: int, palette: list[str]
+    root: ET.Element, values: list[int], y: int, light: bool
 ) -> None:
-    if len(values) != 8 or any(value < 0 for value in values):
-        raise RuntimeError("Commit cadence requires eight non-negative weekly counts.")
+    if len(values) != CADENCE_WEEKS or any(value < 0 for value in values):
+        raise RuntimeError(
+            f"Commit cadence requires {CADENCE_WEEKS} non-negative weekly counts."
+        )
 
     for element in list(root):
         if element.attrib.get("id") == "commit-cadence-bars":
             root.remove(element)
 
-    bar_width = 12
-    gap = 6
+    bar_width = 8
+    gap = 3
     total_width = len(values) * bar_width + (len(values) - 1) * gap
     start_x = VALUE_RIGHT - total_width
     baseline = y + 2
+    green = "#2da44e" if light else "#39d353"
     group = ET.Element(
         f"{{{SVG_NS}}}g",
         {
             "id": "commit-cadence-bars",
             "aria-label": (
-                "Recent weekly commit cadence: "
+                f"Recent {CADENCE_WEEKS}-week commit cadence: "
                 + ", ".join(str(value) for value in values)
             ),
         },
@@ -426,7 +370,7 @@ def set_cadence_bars(
             "y": str(baseline),
             "width": str(total_width),
             "height": "1",
-            "fill": palette[0],
+            "fill": green,
             "opacity": "0.28",
         },
     )
@@ -444,7 +388,7 @@ def set_cadence_bars(
                     "y": str(baseline - height),
                     "width": str(bar_width),
                     "height": str(height),
-                    "fill": palette[index % len(palette)],
+                    "fill": green,
                 },
             )
     root.append(group)
@@ -655,7 +599,7 @@ def get_code_stats(
     commit_count = additions = deletions = 0
     top_repo = ""
     top_repo_commits = 0
-    weekly_counts = [0] * 8
+    weekly_counts = [0] * CADENCE_WEEKS
     end = end or datetime.now(timezone.utc).date()
     for repo in repos:
         cursor = None
@@ -685,8 +629,8 @@ def get_code_stats(
                     edge["node"]["committedDate"].replace("Z", "+00:00")
                 ).date()
                 days_ago = (end - commit_date).days
-                if 0 <= days_ago < 56:
-                    weekly_counts[7 - days_ago // 7] += 1
+                if 0 <= days_ago < CADENCE_WEEKS * 7:
+                    weekly_counts[CADENCE_WEEKS - 1 - days_ago // 7] += 1
             page = history["pageInfo"]
             if not page["hasNextPage"]:
                 break
@@ -699,7 +643,13 @@ def get_code_stats(
         ):
             top_repo = repo["name"]
             top_repo_commits = repo_commit_count
-    return commit_count, additions, deletions, top_repo, make_sparkline(weekly_counts)
+    return (
+        commit_count,
+        additions,
+        deletions,
+        top_repo,
+        ",".join(str(value) for value in weekly_counts),
+    )
 
 
 def make_tspan(
@@ -797,7 +747,7 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
     value_node.set("font-size", str(font_size))
     value_node.set("x", str(VALUE_RIGHT))
     value_node.set("text-anchor", "end")
-    dot_count = max(1, int((value_start - label_end) / MONO_CHAR_WIDTH) - 1)
+    dot_count = max(0, int((value_start - label_end) / MONO_CHAR_WIDTH) - 1)
     dots_node.text = "." * dot_count
     return value_node
 
@@ -1057,7 +1007,6 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
             element.set("x", str(CARD_X))
     light = "light" in path.name
     source_palette = fields["palette"].split(",")
-    cadence_palette = profile_palette_for_theme(source_palette, light)
     portrait_palette = brighten_portrait_palette(
         source_palette, amount=0.12 if light else 0.35
     )
@@ -1112,9 +1061,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     cadence_leader = cadence_children[cadence_value_index - 1]
     if cadence_leader.attrib.get("class") == "cc":
         cadence_leader.text = ""
-    set_cadence_bars(
-        root, parse_cadence_data(fields["cadence"]), 470, cadence_palette
-    )
+    set_cadence_bars(root, parse_cadence_data(fields["cadence"]), 470, light)
 
     loc_text = (
         f"{fields['loc']} ( {fields['additions']}++, {fields['deletions']}-- )"

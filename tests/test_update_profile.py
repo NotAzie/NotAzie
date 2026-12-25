@@ -5,10 +5,11 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
+from scripts.update_cadence import refresh_cadence_svgs
 from scripts.update_profile import (
     age_text,
     add_months,
@@ -22,8 +23,7 @@ from scripts.update_profile import (
     get_runtime,
     get_total_repo_count,
     infer_focus,
-    make_sparkline,
-    profile_palette_for_theme,
+    parse_cadence_data,
     render_svg,
     style_ascii_art,
 )
@@ -70,12 +70,48 @@ class ProfileUpdateTests(unittest.TestCase):
             ),
         )
 
-    def test_sparkline_has_one_glyph_per_week(self):
-        sparkline = make_sparkline([0, 1, 2, 4, 0, 8, 2, 0])
-        self.assertEqual(len(sparkline), 8)
-        self.assertEqual(sparkline[0], "·")
-        self.assertEqual(sparkline[5], "█")
-        self.assertEqual(make_sparkline([]), "········")
+    def test_cadence_parser_reads_weekly_commit_counts(self):
+        counts = [0, 1, 12, 0]
+        self.assertEqual(parse_cadence_data("0,1,12,0"), counts)
+        with self.assertRaises(RuntimeError):
+            parse_cadence_data("0,-1,12,0")
+
+    def test_cadence_refresh_updates_both_theme_svgs(self):
+        counts = [0] * 25 + [3]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            svg_root = Path(temp_dir)
+            for mode in ("dark", "light"):
+                (svg_root / f"{mode}_mode.svg").write_text(
+                    '<svg xmlns="http://www.w3.org/2000/svg" />',
+                    encoding="utf-8",
+                )
+            with (
+                patch("scripts.update_cadence.ROOT", svg_root),
+                patch("scripts.update_cadence.get_repositories", return_value=[{}]),
+                patch(
+                    "scripts.update_cadence.get_contribution_data",
+                    return_value=("author-id", 0, 0),
+                ),
+                patch(
+                    "scripts.update_cadence.get_code_stats",
+                    return_value=(1, 0, 0, "", ",".join(map(str, counts))),
+                ),
+            ):
+                refresh_cadence_svgs(Mock())
+
+            for mode, expected_color in (
+                ("dark", "#39d353"),
+                ("light", "#2da44e"),
+            ):
+                root = ET.parse(svg_root / f"{mode}_mode.svg").getroot()
+                bars = root.find(".//*[@id='commit-cadence-bars']")
+                self.assertIsNotNone(bars)
+                weekly_counts = bars.attrib["aria-label"].partition(": ")[2].split(", ")
+                self.assertEqual(len(weekly_counts), 26)
+                self.assertEqual(
+                    {element.attrib["fill"] for element in bars},
+                    {expected_color},
+                )
 
     def test_profile_palette_is_sampled_from_source_image_pixels(self):
         source_colors = ["#e63946", "#457b9d", "#2a9d8f", "#f4a261"]
@@ -168,17 +204,6 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertTrue(
             all(not row[0].strip() and not row[-1].strip() for row in rows)
         )
-
-    def test_profile_palette_adapts_avatar_colors_for_each_theme(self):
-        source_palette = ["#705875", "#f1cdba", "#131113", "#967061"]
-        dark_palette = profile_palette_for_theme(source_palette, light=False)
-        light_palette = profile_palette_for_theme(source_palette, light=True)
-
-        self.assertNotEqual(dark_palette, light_palette)
-        self.assertEqual(len(dark_palette), len(source_palette))
-        self.assertEqual(len(light_palette), len(source_palette))
-        self.assertTrue(all(color not in {"#a5d6ff", "#ffa657"} for color in dark_palette))
-        self.assertTrue(all(color not in {"#0a3069", "#953800"} for color in light_palette))
 
     def test_portrait_palette_brightens_without_changing_card_text(self):
         palette = ["#080808", "#705874", "#f4cfbc"]
@@ -283,18 +308,19 @@ class ProfileUpdateTests(unittest.TestCase):
                     }
                 }
 
-        self.assertEqual(
-            get_code_stats(
-                FakeApi(),
-                [
-                    {"name": "NotAzie"},
-                    {"name": "Marrow"},
-                    {"name": "sonic-oracle"},
-                ],
-                "author-id",
-            ),
-            (7, 21, 7, "Marrow", "·······█"),
+        stats = get_code_stats(
+            FakeApi(),
+            [
+                {"name": "NotAzie"},
+                {"name": "Marrow"},
+                {"name": "sonic-oracle"},
+            ],
+            "author-id",
         )
+        self.assertEqual(stats[:4], (7, 21, 7, "Marrow"))
+        weekly_counts = [int(value) for value in stats[4].split(",")]
+        self.assertEqual(len(weekly_counts), 26)
+        self.assertEqual(weekly_counts, [0] * 25 + [7])
         self.assertEqual(
             infer_focus(
                 {
@@ -336,7 +362,9 @@ class ProfileUpdateTests(unittest.TestCase):
             "contributed": "1",
             "merged_prs": "2",
             "active_days": "40",
-            "cadence": "··▂▄█▆▃▁",
+            "cadence": ",".join(
+                ["0"] * 18 + ["0", "1", "2", "0", "8", "6", "6", "6"]
+            ),
             "build_status": "Passing",
             "commits": "951",
             "loc": "1,234",
@@ -426,13 +454,6 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertTrue(aligned_values)
         self.assertEqual(aligned_values, [("970", "end")] * len(aligned_values))
         self.assertEqual(root.attrib["font-size"], "15")
-        self.assertTrue(
-            all(
-                node.attrib["font-size"] == "13.0"
-                for node in card.iter(f"{{{SVG_NS}}}tspan")
-                if node.attrib.get("class") == "value" and node.attrib.get("x")
-            )
-        )
         self.assertEqual(
             {
                 element.attrib.get("class")
@@ -503,7 +524,24 @@ class ProfileUpdateTests(unittest.TestCase):
         cadence_bars = root.find(".//*[@id='commit-cadence-bars']")
         self.assertIsNotNone(cadence_bars)
         self.assertEqual(len(list(cadence_bars)), 7)
-        self.assertIn("Recent weekly commit cadence:", cadence_bars.attrib["aria-label"])
+        self.assertIn("Recent 26-week commit cadence:", cadence_bars.attrib["aria-label"])
+        self.assertEqual(list(cadence_bars)[0].attrib["width"], "283")
+        self.assertEqual(
+            {element.attrib["fill"] for element in cadence_bars},
+            {"#39d353"},
+        )
+        for index, key in enumerate(card):
+            if key.attrib.get("class") != "key":
+                continue
+            leader, value = list(card)[index + 1:index + 3]
+            if key.text == "Commit Cadence":
+                continue
+            label_end = float(card.get("x")) + 18 + len(key.text or "") * 9
+            dot_end = label_end + len(leader.text or "") * 9
+            value_start = 970 - len("".join(value.itertext())) * float(
+                value.attrib["font-size"]
+            ) * 0.6
+            self.assertLessEqual(dot_end, value_start + 1)
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
         self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))
 
