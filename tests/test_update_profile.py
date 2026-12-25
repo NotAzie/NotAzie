@@ -13,7 +13,7 @@ from scripts.update_cadence import refresh_cadence_svgs
 from scripts.update_profile import (
     age_text,
     add_months,
-    brighten_portrait_palette,
+    color_contrast,
     extract_profile_palette,
     existing_portrait_palette,
     fetch_profile_image,
@@ -24,6 +24,7 @@ from scripts.update_profile import (
     get_total_repo_count,
     infer_focus,
     parse_cadence_data,
+    portrait_palette_for_theme,
     render_svg,
     style_ascii_art,
 )
@@ -205,15 +206,24 @@ class ProfileUpdateTests(unittest.TestCase):
             all(not row[0].strip() and not row[-1].strip() for row in rows)
         )
 
-    def test_portrait_palette_brightens_without_changing_card_text(self):
-        palette = ["#080808", "#705874", "#f4cfbc"]
-        brightened = brighten_portrait_palette(palette, amount=0.35)
-        self.assertEqual(len(brightened), len(palette))
-        for original, result in zip(palette, brightened):
-            self.assertGreater(
-                sum(int(result[index:index + 2], 16) for index in (1, 3, 5)),
-                sum(int(original[index:index + 2], 16) for index in (1, 3, 5)),
-            )
+    def test_portrait_palette_preserves_avatar_colors_and_lifts_only_dark_tones(self):
+        palette = ["#725977", "#f4cfbc", "#080808"]
+        dark_palette = portrait_palette_for_theme(palette, light=False)
+        light_palette = portrait_palette_for_theme(palette, light=True)
+
+        self.assertEqual(dark_palette[:2], palette[:2])
+        self.assertNotEqual(dark_palette[2], palette[2])
+        dark_black = tuple(
+            int(dark_palette[2][index:index + 2], 16) for index in (1, 3, 5)
+        )
+        self.assertGreaterEqual(color_contrast(dark_black, (22, 27, 34)), 1.8)
+        self.assertEqual(light_palette[0], palette[0])
+        self.assertEqual(light_palette[2], palette[2])
+        self.assertNotEqual(light_palette[1], palette[1])
+        light_peach = tuple(
+            int(light_palette[1][index:index + 2], 16) for index in (1, 3, 5)
+        )
+        self.assertGreaterEqual(color_contrast(light_peach, (246, 248, 250)), 1.4)
 
     def test_portrait_uses_a_fine_grayscale_glyph_ramp(self):
         image = Image.new("RGB", (80, 80))
@@ -482,7 +492,7 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(brighten_portrait_palette(fields["palette"].split(","), 0.35)),
+            set(portrait_palette_for_theme(fields["palette"].split(","), light=False)),
         )
         light_portrait = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
@@ -494,12 +504,12 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(brighten_portrait_palette(fields["palette"].split(","), 0.12)),
+            set(portrait_palette_for_theme(fields["palette"].split(","), light=True)),
         )
         first_content_row = next(row for row in portrait if "".join(row.itertext()).strip())
         self.assertEqual(
             first_content_row[0].attrib["fill"],
-            brighten_portrait_palette(fields["palette"].split(","), 0.35)[0],
+            portrait_palette_for_theme(fields["palette"].split(","), light=False)[0],
         )
         self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)

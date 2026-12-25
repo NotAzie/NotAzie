@@ -310,22 +310,59 @@ def color_contrast(first: tuple[int, int, int], second: tuple[int, int, int]) ->
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def brighten_portrait_palette(palette: list[str], amount: float) -> list[str]:
-    brightened = []
+def portrait_palette_for_theme(palette: list[str], light: bool) -> list[str]:
+    if not palette or any(
+        not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in palette
+    ):
+        raise RuntimeError("A valid image-derived profile palette is required.")
+
+    background = (246, 248, 250) if light else (22, 27, 34)
+    minimum_contrast = 1.4 if light else 1.8
+    adjusted = []
     for color in palette:
         rgb = tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
         hue, lightness, saturation = colorsys.rgb_to_hls(
             *(channel / 255 for channel in rgb)
         )
-        lightness += (1 - lightness) * amount
-        saturation = min(1.0, saturation * 1.12)
-        channels = colorsys.hls_to_rgb(hue, lightness, saturation)
-        brightened.append(
-            "#{:02x}{:02x}{:02x}".format(
-                *(round(channel * 255) for channel in channels)
+
+        def color_at(candidate_lightness: float) -> tuple[int, int, int]:
+            return tuple(
+                round(channel * 255)
+                for channel in colorsys.hls_to_rgb(
+                    hue, candidate_lightness, saturation
+                )
             )
+
+        if color_contrast(rgb, background) < minimum_contrast:
+            if light:
+                lower, upper = 0.0, lightness
+                for _ in range(24):
+                    candidate = (lower + upper) / 2
+                    if (
+                        color_contrast(color_at(candidate), background)
+                        >= minimum_contrast
+                    ):
+                        lower = candidate
+                    else:
+                        upper = candidate
+                lightness = lower
+            else:
+                lower, upper = lightness, 1.0
+                for _ in range(24):
+                    candidate = (lower + upper) / 2
+                    if (
+                        color_contrast(color_at(candidate), background)
+                        >= minimum_contrast
+                    ):
+                        upper = candidate
+                    else:
+                        lower = candidate
+                lightness = upper
+
+        adjusted.append(
+            "#{:02x}{:02x}{:02x}".format(*color_at(lightness))
         )
-    return brightened
+    return adjusted
 
 
 def parse_cadence_data(data: str) -> list[int]:
@@ -1007,9 +1044,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
             element.set("x", str(CARD_X))
     light = "light" in path.name
     source_palette = fields["palette"].split(",")
-    portrait_palette = brighten_portrait_palette(
-        source_palette, amount=0.12 if light else 0.35
-    )
+    portrait_palette = portrait_palette_for_theme(source_palette, light)
     profile_image = base64.b64decode(fields["profile_image"], validate=True)
     if profile_image:
         style_ascii_art(root, source_palette, portrait_palette, profile_image)
