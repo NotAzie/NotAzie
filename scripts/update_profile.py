@@ -45,7 +45,7 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-CARD_X = 380
+CARD_X = 370
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
 ASCII_COLUMNS = 64
@@ -325,6 +325,24 @@ def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
             lightness = lower if light else upper
         adjusted.append("#{0:02x}{1:02x}{2:02x}".format(*color_at(lightness)))
     return adjusted
+
+
+def brighten_portrait_palette(palette: list[str], amount: float) -> list[str]:
+    brightened = []
+    for color in palette:
+        rgb = tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+        hue, lightness, saturation = colorsys.rgb_to_hls(
+            *(channel / 255 for channel in rgb)
+        )
+        lightness += (1 - lightness) * amount
+        saturation = min(1.0, saturation * 1.08)
+        channels = colorsys.hls_to_rgb(hue, lightness, saturation)
+        brightened.append(
+            "#{:02x}{:02x}{:02x}".format(
+                *(round(channel * 255) for channel in channels)
+            )
+        )
+    return brightened
 
 
 def make_sparkline(values: list[int], points: int = 8) -> str:
@@ -981,8 +999,11 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     light = "light" in path.name
     source_palette = fields["palette"].split(",")
     cadence_palette = profile_palette_for_theme(source_palette, light)
+    portrait_palette = brighten_portrait_palette(
+        source_palette, amount=0.05 if light else 0.18
+    )
     avatar_image = base64.b64decode(fields["avatar_image"], validate=True)
-    style_ascii_art(root, source_palette, source_palette, avatar_image)
+    style_ascii_art(root, source_palette, portrait_palette, avatar_image)
     set_section_heading_y(card_text, "Contact", 326)
     remove_row(card_text, 510)
     remove_row(card_text, 492)

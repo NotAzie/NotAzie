@@ -12,6 +12,7 @@ from PIL import Image
 from scripts.update_profile import (
     age_text,
     add_months,
+    brighten_portrait_palette,
     extract_profile_palette,
     fetch_avatar_palette,
     get_build_status,
@@ -117,6 +118,16 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertEqual(len(light_palette), len(source_palette))
         self.assertTrue(all(color not in {"#a5d6ff", "#ffa657"} for color in dark_palette))
         self.assertTrue(all(color not in {"#0a3069", "#953800"} for color in light_palette))
+
+    def test_portrait_palette_brightens_without_changing_card_text(self):
+        palette = ["#080808", "#705874", "#f4cfbc"]
+        brightened = brighten_portrait_palette(palette, amount=0.18)
+        self.assertEqual(len(brightened), len(palette))
+        for original, result in zip(palette, brightened):
+            self.assertGreater(
+                sum(int(result[index:index + 2], 16) for index in (1, 3, 5)),
+                sum(int(original[index:index + 2], 16) for index in (1, 3, 5)),
+            )
 
     def test_runtime_uses_active_repo_version_file(self):
         class FakeApi:
@@ -354,14 +365,14 @@ class ProfileUpdateTests(unittest.TestCase):
             ["".join(row.itertext()) for row in source_art],
         )
         self.assertEqual(portrait.get("font-size"), "9")
-        self.assertEqual(card.get("x"), "380")
+        self.assertEqual(card.get("x"), "370")
         self.assertEqual(
             {
                 element.attrib["fill"]
                 for element in portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(fields["palette"].split(",")),
+            set(brighten_portrait_palette(fields["palette"].split(","), 0.18)),
         )
         light_portrait = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
@@ -373,11 +384,12 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(fields["palette"].split(",")),
+            set(brighten_portrait_palette(fields["palette"].split(","), 0.05)),
         )
         first_content_row = next(row for row in portrait if "".join(row.itertext()).strip())
         self.assertEqual(
-            first_content_row[0].attrib["fill"], fields["palette"].split(",")[0]
+            first_content_row[0].attrib["fill"],
+            brighten_portrait_palette(fields["palette"].split(","), 0.18)[0],
         )
         self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)
