@@ -353,8 +353,6 @@ class ProfileUpdateTests(unittest.TestCase):
             portrait_lines,
             ["".join(row.itertext()) for row in source_art],
         )
-        dark_palette = profile_palette_for_theme(fields["palette"].split(","), light=False)
-        light_palette = profile_palette_for_theme(fields["palette"].split(","), light=True)
         self.assertEqual(
             {
                 element.attrib["fill"]
