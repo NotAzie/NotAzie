@@ -345,6 +345,14 @@ class ProfileUpdateTests(unittest.TestCase):
             element for element in root.iter(f"{{{SVG_NS}}}text")
             if element.attrib.get("class") == "ascii-art"
         )
+        portrait_lines = ["".join(row.itertext()) for row in portrait]
+        self.assertEqual(len(portrait_lines), 50)
+        self.assertEqual({len(line) for line in portrait_lines}, {52})
+        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 30)
+        self.assertNotEqual(
+            portrait_lines,
+            ["".join(row.itertext()) for row in source_art],
+        )
         dark_palette = profile_palette_for_theme(fields["palette"].split(","), light=False)
         light_palette = profile_palette_for_theme(fields["palette"].split(","), light=True)
         self.assertEqual(
@@ -367,7 +375,10 @@ class ProfileUpdateTests(unittest.TestCase):
             },
             set(fields["palette"].split(",")),
         )
-        self.assertEqual(portrait[0][0].attrib["fill"], fields["palette"].split(",")[0])
+        first_content_row = next(row for row in portrait if "".join(row.itertext()).strip())
+        self.assertEqual(
+            first_content_row[0].attrib["fill"], fields["palette"].split(",")[0]
+        )
         self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn("#3fb950", root.find(f"{{{SVG_NS}}}style").text)
@@ -392,7 +403,6 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertIsNotNone(cadence_bars)
         self.assertEqual(len(list(cadence_bars)), 7)
         self.assertIn("Recent weekly commit cadence:", cadence_bars.attrib["aria-label"])
-        self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
         self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))
 

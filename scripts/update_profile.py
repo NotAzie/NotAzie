@@ -814,32 +814,39 @@ def style_ascii_art(
     art.set("class", "ascii-art")
     art.set("fill", palette[0])
     rows = list(art)
-    lines = ["".join(row.itertext()) for row in rows]
-    width = max((len(line) for line in lines), default=0)
+    width = max((len("".join(row.itertext())) for row in rows), default=0)
     if not width or len(source_palette) != len(palette):
         raise RuntimeError("The ASCII portrait requires a usable avatar palette.")
     try:
         with Image.open(BytesIO(avatar_image)) as image:
-            sampled = image.convert("RGB").resize(
-                (width, len(rows)), Image.Resampling.NEAREST
-            )
-            pixels = sampled.tobytes()
+            avatar = image.convert("RGB")
+            # Monospace SVG glyphs are about 0.6 times as wide as they are tall.
+            content_height = round(width * 0.6 / (avatar.width / avatar.height))
+            content_height = max(1, min(len(rows), content_height))
+            sampled = avatar.resize((width, content_height), Image.Resampling.NEAREST)
+            pixel_rows = [
+                [
+                    sampled.getpixel((x, y))
+                    for x in range(width)
+                ]
+                for y in range(content_height)
+            ]
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise RuntimeError("Could not sample colors from the profile avatar.") from error
 
+    first_content_row = (len(rows) - content_height) // 2
     source_rgb = [
         tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
         for color in source_palette
     ]
-    for row_index, (row, line) in enumerate(zip(rows, lines)):
+    density_ramp = ".:-=+*#@"
+    for row_index, row in enumerate(rows):
         for child in list(row):
             row.remove(child)
-        row.text = None
-        run_start = 0
-        row_pixels = [
-            tuple(pixels[offset:offset + 3])
-            for offset in range(row_index * width * 3, (row_index + 1) * width * 3, 3)
-        ]
+        sampled_row = row_index - first_content_row
+        if not 0 <= sampled_row < content_height:
+            row.text = " " * width
+            continue
 
         def color_for(pixel: tuple[int, int, int]) -> str:
             color_index = min(
@@ -851,19 +858,41 @@ def style_ascii_art(
             )
             return palette[color_index]
 
-        run_color = color_for(row_pixels[0]) if line else palette[0]
-        for index in range(1, len(line)):
-            color = color_for(row_pixels[index])
-            if color != run_color:
-                segment = ET.SubElement(
-                    row, f"{{{SVG_NS}}}tspan", {"fill": run_color}
+        cells = []
+        for pixel in pixel_rows[sampled_row]:
+            linear_channels = []
+            for channel in pixel:
+                channel /= 255
+                linear_channels.append(
+                    channel / 12.92
+                    if channel <= 0.04045
+                    else ((channel + 0.055) / 1.055) ** 2.4
                 )
-                segment.text = line[run_start:index]
-                run_start = index
-                run_color = color
-        if line:
-            segment = ET.SubElement(row, f"{{{SVG_NS}}}tspan", {"fill": run_color})
-            segment.text = line[run_start:]
+            brightness = sum(
+                channel * weight
+                for channel, weight in zip(
+                    linear_channels, (0.2126, 0.7152, 0.0722)
+                )
+            )
+            character = density_ramp[
+                round((1 - brightness) * (len(density_ramp) - 1))
+            ]
+            cells.append((character, color_for(pixel)))
+
+        row.text = None
+        run_start = 0
+        run_character, run_color = cells[0]
+        for index in range(1, len(cells) + 1):
+            next_cell = cells[index] if index < len(cells) else None
+            if next_cell == (run_character, run_color):
+                continue
+            segment = ET.SubElement(
+                row, f"{{{SVG_NS}}}tspan", {"fill": run_color}
+            )
+            segment.text = "".join(character for character, _ in cells[run_start:index])
+            run_start = index
+            if next_cell is not None:
+                run_character, run_color = next_cell
 
     definitions = root.find(f"{{{SVG_NS}}}defs")
     if definitions is not None:
