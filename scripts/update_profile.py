@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageFilter, UnidentifiedImageError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +56,7 @@ ASCII_CELL_ASPECT = 0.6
 ASCII_DENSITY_RAMP = " .,:;irsXA253hMHGS#9B&@"
 CADENCE_WEEKS = 26
 MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
+DEFAULT_PROFILE_IMAGE = ROOT / "assets" / "archlinux-mark.png"
 
 
 class GitHub:
@@ -207,7 +208,8 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
         with Image.open(BytesIO(image_data)) as image:
             if image.width * image.height > 4_000_000:
                 raise RuntimeError("Profile image dimensions are too large.")
-            image.thumbnail((128, 128))
+            image = denoise_profile_image(image)
+            image.thumbnail((128, 128), Image.Resampling.LANCZOS)
             pixels = image.convert("RGBA").tobytes()
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise RuntimeError("Could not decode the profile image.") from error
@@ -223,7 +225,7 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     samples = Image.new("RGB", (len(visible_pixels), 1))
     samples.putdata([tuple(pixel) for pixel in visible_pixels])
     quantized = samples.quantize(
-        colors=max(16, color_count), method=Image.Quantize.FASTOCTREE
+        colors=max(16, color_count), method=Image.Quantize.MEDIANCUT
     )
     histogram = quantized.getcolors(maxcolors=256)
     palette = quantized.getpalette()
@@ -233,13 +235,49 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     samples_by_color = []
     for count, index in histogram:
         rgb = tuple(palette[index * 3:index * 3 + 3])
-        _, _, saturation = colorsys.rgb_to_hls(*(channel / 255 for channel in rgb))
-        samples_by_color.append((count ** 0.5 * (0.15 + saturation), count, rgb))
-    samples_by_color.sort(reverse=True)
+        samples_by_color.append((count, rgb))
+    samples_by_color.sort(key=lambda sample: (-sample[0], sample[1]))
     return [
         "#{:02x}{:02x}{:02x}".format(*rgb)
-        for _, _, rgb in samples_by_color[:color_count]
+        for _, rgb in samples_by_color[:color_count]
     ]
+
+
+def denoise_profile_image(image: Image.Image) -> Image.Image:
+    rgba = image.convert("RGBA")
+    rgb = rgba.convert("RGB").filter(ImageFilter.ModeFilter(size=3))
+    rgb.putalpha(rgba.getchannel("A"))
+    return rgb
+
+
+def rgb_to_lab(rgb: tuple[int, int, int]) -> tuple[float, float, float]:
+    channels = []
+    for value in rgb:
+        channel = value / 255
+        channels.append(
+            channel / 12.92
+            if channel <= 0.04045
+            else ((channel + 0.055) / 1.055) ** 2.4
+        )
+
+    x = (
+        0.4124564 * channels[0]
+        + 0.3575761 * channels[1]
+        + 0.1804375 * channels[2]
+    ) / 0.95047
+    y = 0.2126729 * channels[0] + 0.7151522 * channels[1] + 0.0721750 * channels[2]
+    z = (0.0193339 * channels[0] + 0.1191920 * channels[1] + 0.9503041 * channels[2]) / 1.08883
+
+    def lab_curve(value: float) -> float:
+        delta = 6 / 29
+        return (
+            value ** (1 / 3)
+            if value > delta ** 3
+            else value / (3 * delta ** 2) + 4 / 29
+        )
+
+    fx, fy, fz = (lab_curve(value) for value in (x, y, z))
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
 
 def fetch_profile_image(image_url: str) -> bytes:
@@ -266,6 +304,19 @@ def fetch_profile_image(image_url: str) -> bytes:
     if len(image_data) > MAX_PROFILE_IMAGE_BYTES:
         raise RuntimeError("PROFILE_IMAGE_URL image exceeds the 2 MiB limit.")
     return image_data
+
+
+def load_profile_image(image_url: str) -> bytes:
+    image_url = image_url.strip()
+    if image_url:
+        return fetch_profile_image(image_url)
+    try:
+        return DEFAULT_PROFILE_IMAGE.read_bytes()
+    except OSError as error:
+        raise RuntimeError(
+            f"Could not read the bundled Arch Linux portrait image: "
+            f"{DEFAULT_PROFILE_IMAGE}"
+        ) from error
 
 
 def existing_portrait_palette(path: Path) -> list[str]:
@@ -856,7 +907,7 @@ def style_ascii_art(
         raise RuntimeError("The ASCII portrait requires a usable image palette.")
     try:
         with Image.open(BytesIO(image_data)) as image:
-            source_image = image.convert("RGBA")
+            source_image = denoise_profile_image(image)
             corners = [
                 source_image.getpixel(point)
                 for point in (
@@ -886,7 +937,7 @@ def style_ascii_art(
             )
             content_height = max(1, min(len(rows), content_height))
             sampled = source_image.resize(
-                (width, content_height), Image.Resampling.NEAREST
+                (width, content_height), Image.Resampling.LANCZOS
             )
             pixel_rows = [
                 [
@@ -903,6 +954,47 @@ def style_ascii_art(
         tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
         for color in source_palette
     ]
+    source_lab = [rgb_to_lab(color) for color in source_rgb]
+
+    def is_background(pixel: tuple[int, int, int, int]) -> bool:
+        return (
+            background_color is not None
+            and sum(
+                (pixel[channel] - background_color[channel]) ** 2
+                for channel in range(3)
+            ) <= 24**2
+        )
+
+    def luminance(pixel: tuple[int, int, int, int]) -> float:
+        linear_channels = []
+        for channel in pixel[:3]:
+            channel /= 255
+            linear_channels.append(
+                channel / 12.92
+                if channel <= 0.04045
+                else ((channel + 0.055) / 1.055) ** 2.4
+            )
+        return sum(
+            channel * weight
+            for channel, weight in zip(
+                linear_channels, (0.2126, 0.7152, 0.0722)
+            )
+        )
+
+    sampled_brightness = sorted(
+        luminance(pixel)
+        for pixel_row in pixel_rows
+        for pixel in pixel_row
+        if pixel[3] >= 32 and not is_background(pixel)
+    )
+    if sampled_brightness:
+        lower = sampled_brightness[round((len(sampled_brightness) - 1) * 0.03)]
+        upper = sampled_brightness[round((len(sampled_brightness) - 1) * 0.97)]
+    else:
+        lower, upper = 0.0, 1.0
+    if upper - lower < 1e-6:
+        lower, upper = 0.0, 1.0
+
     for row_index, row in enumerate(rows):
         row.set("x", "15")
         row.set("y", str(ASCII_TOP + row_index * ASCII_LINE_HEIGHT))
@@ -914,42 +1006,25 @@ def style_ascii_art(
             continue
 
         def color_for(pixel: tuple[int, int, int]) -> str:
+            pixel_lab = rgb_to_lab(pixel)
             color_index = min(
-                range(len(source_rgb)),
+                range(len(source_lab)),
                 key=lambda index: sum(
-                    (channel - source_rgb[index][axis]) ** 2
-                    for axis, channel in enumerate(pixel)
+                    (pixel_lab[axis] - source_lab[index][axis]) ** 2
+                    for axis in range(3)
                 ),
             )
             return palette[color_index]
 
         cells = []
         for pixel in pixel_rows[sampled_row]:
-            is_background = (
-                background_color is not None
-                and sum(
-                    (pixel[channel] - background_color[channel]) ** 2
-                    for channel in range(3)
-                ) <= 24**2
-            )
-            if pixel[3] < 32 or is_background:
+            if pixel[3] < 32 or is_background(pixel):
                 cells.append((" ", palette[0]))
                 continue
-            linear_channels = []
-            for channel in pixel[:3]:
-                channel /= 255
-                linear_channels.append(
-                    channel / 12.92
-                    if channel <= 0.04045
-                    else ((channel + 0.055) / 1.055) ** 2.4
-                )
-            brightness = sum(
-                channel * weight
-                for channel, weight in zip(
-                    linear_channels, (0.2126, 0.7152, 0.0722)
-                )
+            brightness = max(
+                0.0, min(1.0, (luminance(pixel) - lower) / (upper - lower))
             )
-            brightness = brightness ** 1.2
+            brightness = brightness ** 0.9
             character = ASCII_DENSITY_RAMP[
                 round((1 - brightness) * (len(ASCII_DENSITY_RAMP) - 1))
             ]
@@ -1128,12 +1203,8 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
 
     profile = api.get(f"/users/{USERNAME}")
     profile_image_url = os.environ.get("PROFILE_IMAGE_URL", "").strip()
-    profile_image = fetch_profile_image(profile_image_url) if profile_image_url else b""
-    palette = (
-        extract_profile_palette(profile_image)
-        if profile_image
-        else existing_portrait_palette(ROOT / "dark_mode.svg")
-    )
+    profile_image = load_profile_image(profile_image_url)
+    palette = extract_profile_palette(profile_image)
     start = today - timedelta(days=365)
     author_id, contributed, active_days = get_contribution_data(api, start, today)
     code_commits, additions, deletions, top_repo_name, cadence = get_code_stats(

@@ -23,9 +23,11 @@ from scripts.update_profile import (
     get_runtime,
     get_total_repo_count,
     infer_focus,
+    load_profile_image,
     parse_cadence_data,
     portrait_palette_for_theme,
     render_svg,
+    rgb_to_lab,
     style_ascii_art,
 )
 
@@ -129,6 +131,25 @@ class ProfileUpdateTests(unittest.TestCase):
 
         self.assertEqual(set(extract_profile_palette(image_data.getvalue())), set(source_colors))
 
+    def test_profile_palette_ignores_isolated_noise_colors(self):
+        image = Image.new("RGB", (64, 64), "#725977")
+        for y in range(16, 48):
+            for x in range(16, 48):
+                image.putpixel((x, y), (244, 207, 188))
+        for x, y in ((20, 20), (31, 29), (40, 42)):
+            image.putpixel((x, y), (153, 75, 52))
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        self.assertNotIn("#994b34", extract_profile_palette(image_data.getvalue()))
+
+    def test_rgb_to_lab_uses_perceptual_color_coordinates(self):
+        red = rgb_to_lab((255, 0, 0))
+
+        self.assertAlmostEqual(red[0], 53.24, places=2)
+        self.assertAlmostEqual(red[1], 80.09, places=2)
+        self.assertAlmostEqual(red[2], 67.20, places=2)
+
     def test_profile_image_fetch_accepts_public_https_urls(self):
         image = Image.new("RGB", (4, 4), "#705875")
         image_data = BytesIO()
@@ -155,6 +176,24 @@ class ProfileUpdateTests(unittest.TestCase):
             fetch_profile_image("http://images.example.com/arch.png")
         with self.assertRaises(RuntimeError):
             fetch_profile_image("https://user:pass@images.example.com/arch.png")
+
+    def test_default_profile_image_is_transparent_arch_symbol(self):
+        image_data = load_profile_image("")
+        with Image.open(BytesIO(image_data)) as image:
+            alpha = image.convert("RGBA").getchannel("A")
+            self.assertEqual(alpha.getpixel((0, 0)), 0)
+            self.assertIsNotNone(alpha.getbbox())
+
+    def test_custom_profile_image_url_overrides_bundled_default(self):
+        with patch(
+            "scripts.update_profile.fetch_profile_image",
+            return_value=b"custom-image",
+        ) as fetch:
+            self.assertEqual(
+                load_profile_image(" https://images.example.com/custom.png "),
+                b"custom-image",
+            )
+        fetch.assert_called_once_with("https://images.example.com/custom.png")
 
     def test_existing_portrait_palette_is_available_as_fallback(self):
         palette = existing_portrait_palette(ROOT / "dark_mode.svg")
@@ -205,6 +244,31 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertTrue(
             all(not row[0].strip() and not row[-1].strip() for row in rows)
         )
+
+    def test_ascii_art_suppresses_isolated_brown_color_speckles(self):
+        image = Image.new("RGB", (80, 80), "#725977")
+        for y in range(12, 68):
+            for x in range(18, 62):
+                image.putpixel((x, y), (244, 207, 188))
+        image.putpixel((40, 40), (153, 75, 52))
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        colors = ["#725977", "#f4cfbc", "#080808", "#994b34"]
+        root = ET.parse(ROOT / "dark_mode.svg").getroot()
+        style_ascii_art(root, colors, colors, image_data.getvalue())
+        portrait = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        )
+        used_colors = {
+            element.attrib["fill"]
+            for element in portrait.iter(f"{{{SVG_NS}}}tspan")
+            if element.attrib.get("fill")
+        }
+
+        self.assertIn("#f4cfbc", used_colors)
+        self.assertNotIn("#994b34", used_colors)
 
     def test_portrait_palette_preserves_avatar_colors_and_lifts_only_dark_tones(self):
         palette = ["#725977", "#f4cfbc", "#080808"]
