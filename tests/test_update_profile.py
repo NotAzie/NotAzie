@@ -137,13 +137,6 @@ class ProfileUpdateTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            len([
-                element for element in root.iter(f"{{{SVG_NS}}}linearGradient")
-                if element.attrib.get("id") == "portraitGradient"
-            ]),
-            1,
-        )
-        self.assertEqual(
             {
                 element.attrib.get("class")
                 for element in root.iter(f"{{{SVG_NS}}}text")
@@ -151,20 +144,28 @@ class ProfileUpdateTests(unittest.TestCase):
             },
             {"ascii-depth", "ascii-depth-far"},
         )
-        gradient = next(
-            element for element in root.iter(f"{{{SVG_NS}}}linearGradient")
-            if element.attrib.get("id") == "portraitGradient"
+        portrait = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
         )
         self.assertEqual(
-            {element.attrib["stop-color"] for element in gradient},
+            {
+                element.attrib["fill"]
+                for element in portrait.iter(f"{{{SVG_NS}}}tspan")
+                if element.attrib.get("fill")
+            },
             {"#a5d6ff", "#ffa657"},
         )
-        light_gradient = next(
-            element for element in light_root.iter(f"{{{SVG_NS}}}linearGradient")
-            if element.attrib.get("id") == "portraitGradient"
+        light_portrait = next(
+            element for element in light_root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
         )
         self.assertEqual(
-            {element.attrib["stop-color"] for element in light_gradient},
+            {
+                element.attrib["fill"]
+                for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
+                if element.attrib.get("fill")
+            },
             {"#0a3069", "#953800"},
         )
         self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))

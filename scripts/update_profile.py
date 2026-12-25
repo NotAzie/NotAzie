@@ -421,47 +421,35 @@ def style_ascii_art(root: ET.Element, light: bool) -> None:
         if element.attrib.get("x") == "15"
     )
     art.set("class", "ascii-art")
-    art.set("fill", "url(#portraitGradient)")
+    cool, warm = ("#0a3069", "#953800") if light else ("#a5d6ff", "#ffa657")
+    art.set("fill", cool)
+    for row in art:
+        line = "".join(row.itertext())
+        for child in list(row):
+            row.remove(child)
+        row.text = None
+        run_start = 0
+        run_color = warm if line and line[0] in "@#%" else cool
+        for index, character in enumerate(line[1:], start=1):
+            color = warm if character in "@#%" else cool
+            if color != run_color:
+                segment = ET.SubElement(
+                    row, f"{{{SVG_NS}}}tspan", {"fill": run_color}
+                )
+                segment.text = line[run_start:index]
+                run_start = index
+                run_color = color
+        if line:
+            segment = ET.SubElement(row, f"{{{SVG_NS}}}tspan", {"fill": run_color})
+            segment.text = line[run_start:]
 
     definitions = root.find(f"{{{SVG_NS}}}defs")
-    if definitions is None:
-        definitions = ET.Element(f"{{{SVG_NS}}}defs")
-        root.insert(0, definitions)
-    gradient = next(
-        (
-            element for element in definitions
-            if element.tag == f"{{{SVG_NS}}}linearGradient"
-            and element.attrib.get("id") == "portraitGradient"
-        ),
-        None,
-    )
-    if gradient is None:
-        gradient = ET.SubElement(
-            definitions,
-            f"{{{SVG_NS}}}linearGradient",
-            {
-                "id": "portraitGradient",
-                "x1": "0%",
-                "y1": "0%",
-                "x2": "0%",
-                "y2": "100%",
-            },
-        )
-    else:
-        gradient.clear()
-        gradient.set("id", "portraitGradient")
-        gradient.set("x1", "0%")
-        gradient.set("y1", "0%")
-        gradient.set("x2", "0%")
-        gradient.set("y2", "100%")
-    blue, orange = ("#0a3069", "#953800") if light else ("#a5d6ff", "#ffa657")
-    gradient_stops = (("0%", blue), ("40%", blue), ("60%", orange), ("100%", orange))
-    for offset, color in gradient_stops:
-        ET.SubElement(
-            gradient,
-            f"{{{SVG_NS}}}stop",
-            {"offset": offset, "stop-color": color},
-        )
+    if definitions is not None:
+        for element in list(definitions):
+            if element.attrib.get("id") == "portraitGradient":
+                definitions.remove(element)
+        if not len(definitions):
+            root.remove(definitions)
 
     depth_layers = (
         ("ascii-depth-far", 4, "#b8c2cd" if light else "#1c2733", "0.55"),
@@ -486,6 +474,8 @@ def style_ascii_art(root: ET.Element, light: bool) -> None:
             root.insert(list(root).index(art), depth)
         depth.set("fill", fill)
         depth.set("opacity", opacity)
+        for element in depth.iter(f"{{{SVG_NS}}}tspan"):
+            element.set("fill", fill)
 
     for css_class, _, _, _ in depth_layers:
         depth = next(
