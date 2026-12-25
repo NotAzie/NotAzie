@@ -339,7 +339,7 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in root.iter(f"{{{SVG_NS}}}text")
                 if element.attrib.get("class", "").startswith("ascii-depth")
             },
-            {"ascii-depth", "ascii-depth-far"},
+            {"ascii-depth"},
         )
         portrait = next(
             element for element in root.iter(f"{{{SVG_NS}}}text")

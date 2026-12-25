@@ -880,39 +880,22 @@ def style_ascii_art(
             (0, 0, 0),
         ),
     )
-    depth_layers = (
-        ("ascii-depth-far", 4, darkest, "0.35"),
-        ("ascii-depth", 2, palette[0], "0.65"),
-    )
-    for css_class, offset, fill, opacity in depth_layers:
-        depth = next(
-            (
-                element for element in root.iter(f"{{{SVG_NS}}}text")
-                if element.attrib.get("class") == css_class
-            ),
-            None,
-        )
-        if depth is None:
-            depth = copy.deepcopy(art)
-            depth.set("class", css_class)
-            for element in depth.iter():
-                for axis in ("x", "y"):
-                    coordinate = element.attrib.get(axis)
-                    if coordinate is not None:
-                        element.set(axis, str(float(coordinate) + offset))
-            root.insert(list(root).index(art), depth)
-        depth.set("fill", fill)
-        depth.set("opacity", opacity)
-        for element in depth.iter(f"{{{SVG_NS}}}tspan"):
-            element.set("fill", fill)
+    for element in list(root):
+        if element.attrib.get("class", "").startswith("ascii-depth"):
+            root.remove(element)
 
-    for css_class, _, _, _ in depth_layers:
-        depth = next(
-            element for element in root.iter(f"{{{SVG_NS}}}text")
-            if element.attrib.get("class") == css_class
-        )
-        root.remove(depth)
-        root.insert(list(root).index(art), depth)
+    depth = copy.deepcopy(art)
+    depth.set("class", "ascii-depth")
+    depth.set("fill", darkest)
+    depth.set("opacity", "0.2")
+    for element in depth.iter():
+        for axis in ("x", "y"):
+            coordinate = element.attrib.get(axis)
+            if coordinate is not None:
+                element.set(axis, str(float(coordinate) + 1))
+    for element in depth.iter(f"{{{SVG_NS}}}tspan"):
+        element.set("fill", darkest)
+    root.insert(list(root).index(art), depth)
 
 
 def set_profile_accents(root: ET.Element, light: bool) -> None:
