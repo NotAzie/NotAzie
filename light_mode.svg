@@ -1,13 +1,113 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" font-family="ConsolasFallback,Consolas,monospace" width="985" height="530" font-size="14">
-<style>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="ConsolasFallback,Consolas,monospace" width="985" height="530" font-size="15">
+<defs><linearGradient id="portraitGradient" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0a3069" /><stop offset="40%" stop-color="#0a3069" /><stop offset="60%" stop-color="#953800" /><stop offset="100%" stop-color="#953800" /></linearGradient></defs><style>
 @font-face { src: local('Consolas'), local('Consolas Bold'); font-family:'ConsolasFallback'; font-display:swap; size-adjust:109%; }
 .key {fill:#953800;} .value {fill:#0a3069;} .cc {fill:#c2cfde;} text,tspan {white-space:pre;}
 
 .addColor {fill:#1a7f37;}
 .delColor {fill:#cf222e;}</style>
 <rect width="985" height="530" fill="#f6f8fa" rx="15" />
-<text x="15" y="30" fill="#c2cfde" font-size="10"><tspan x="15" y="30">*******************+++++++++++**********************</tspan>
+<text x="19.0" y="34.0" fill="#b8c2cd" font-size="10" class="ascii-depth-far" opacity="0.55"><tspan x="19.0" y="34.0">*******************+++++++++++**********************</tspan>
+<tspan x="19.0" y="44.0">******************+#%%%%%%%%%%*++*******************</tspan>
+<tspan x="19.0" y="54.0">***************++##@@@@@@@@@@@%##*+*****************</tspan>
+<tspan x="19.0" y="64.0">***************##@@@@@@@@@@@@@@@@@#*+***************</tspan>
+<tspan x="19.0" y="74.0">**************#@@@@@@@@@@@@@@@@@@@@@#*+*************</tspan>
+<tspan x="19.0" y="84.0">*************#@@@@@@@@@@@@@@@@@@@@@@@@**************</tspan>
+<tspan x="19.0" y="94.0">************#@@@@@@@@@@@@@@@@@@@@@@@@@@*+***********</tspan>
+<tspan x="19.0" y="104.0">************@@@@@@@@@@@@@@@@@@@@@@@@@@@@************</tspan>
+<tspan x="19.0" y="114.0">***********#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+**********</tspan>
+<tspan x="19.0" y="124.0">***********@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@***********</tspan>
+<tspan x="19.0" y="134.0">**********#@@@@@@@@@@@%@@@@@@@@@@@@@@@@@@@+*********</tspan>
+<tspan x="19.0" y="144.0">**********@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@**********</tspan>
+<tspan x="19.0" y="154.0">*********#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+********</tspan>
+<tspan x="19.0" y="164.0">********#@@@@@@@@@@@@@@@@@@@@@=#@@@@@@@@@@@*********</tspan>
+<tspan x="19.0" y="174.0">******#@@@@@@@@@@@@@@@@@@@@@@@-*@@@@@@@@@@@@********</tspan>
+<tspan x="19.0" y="184.0">********#@@@@@@@@@@@@@@@@@@@@-.:#@@@@@@@@@@@@*******</tspan>
+<tspan x="19.0" y="194.0">*******+*@@@@@@@@@@@@@@@@@@@@-..#@+*@@@@@@@*********</tspan>
+<tspan x="19.0" y="204.0">********#@@@@@@@@@@@@@@@@@@@-...#@++@@@@@@@+********</tspan>
+<tspan x="19.0" y="214.0">*********#@@@@@@@@@@@@@@@@@@@-..#@@@@@@@@@@*********</tspan>
+<tspan x="19.0" y="224.0">**********@@@@@@@@@@@@@@@=%@=..*@*-#@@@@@@@*********</tspan>
+<tspan x="19.0" y="234.0">**********#@@@@@@@@@@@@@@%@@%: #**%@@@@@@@**********</tspan>
+<tspan x="19.0" y="244.0">***********@@:::@@@@@@@@@@@@@@%@@@@@@@@@@@+*********</tspan>
+<tspan x="19.0" y="254.0">***********@=.:::%@@*=%+=@@*:%#-%#-#@@%@@***********</tspan>
+<tspan x="19.0" y="264.0">***********@:..:.%@+..#. @@: #= #+ =@%#@@+**********</tspan>
+<tspan x="19.0" y="274.0">***********@:..:.-=...#. -=. #= :*-.-+@@@+**********</tspan>
+<tspan x="19.0" y="284.0">***********##:........:#.   ++...==  -@@#***********</tspan>
+<tspan x="19.0" y="294.0">************%#: +:.....=####+....-*##%@#+***********</tspan>
+<tspan x="19.0" y="304.0">*************%#.@:......=+++....:--+-#@+************</tspan>
+<tspan x="19.0" y="314.0">*************+@#@#..............:.. :*#*************</tspan>
+<tspan x="19.0" y="324.0">**************%@@@*...........  ... +@+*************</tspan>
+<tspan x="19.0" y="334.0">**************+%@@@=:........-++:..:##**************</tspan>
+<tspan x="19.0" y="344.0">***************+#%@*+-.......=##- :#%+**************</tspan>
+<tspan x="19.0" y="354.0">*************++###@=-+-:.......  :%%+***************</tspan>
+<tspan x="19.0" y="364.0">*************##@@@@=:-++-:.....:=##+****************</tspan>
+<tspan x="19.0" y="374.0">************#@@@@@@=::-=++-:---%@%*+****************</tspan>
+<tspan x="19.0" y="384.0">***********#@@@@@@@=:-::-===@@@@@@@#*+**************</tspan>
+<tspan x="19.0" y="394.0">**********#@@@@@@@@-.::-::::%@@@@@@@@***************</tspan>
+<tspan x="19.0" y="404.0">**********@@@@@@@@@-..::::-:#@@@@@@@@%+*************</tspan>
+<tspan x="19.0" y="414.0">**********@@@@@@@@@=....::::.#@@@@@@@@**************</tspan>
+<tspan x="19.0" y="424.0">*********#@@@@@@@@@@=........*@@@@@@@@@+************</tspan>
+<tspan x="19.0" y="434.0">********#@@@@@@@@@@@@@=.::::.#@@@@@@@@@*************</tspan>
+<tspan x="19.0" y="444.0">*******#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@************</tspan>
+<tspan x="19.0" y="454.0">******#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@***********</tspan>
+<tspan x="19.0" y="464.0">****+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@**********</tspan>
+<tspan x="19.0" y="474.0">****+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*********</tspan>
+<tspan x="19.0" y="484.0">***+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*********</tspan>
+<tspan x="19.0" y="494.0">***+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@********</tspan>
+<tspan x="19.0" y="504.0">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@********</tspan>
+<tspan x="19.0" y="514.0">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*******</tspan>
+<tspan x="19.0" y="524.0">*+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+******</tspan></text>
+<text x="17.0" y="32.0" fill="#75869a" font-size="10" class="ascii-depth" opacity="0.85"><tspan x="17.0" y="32.0">*******************+++++++++++**********************</tspan>
+<tspan x="17.0" y="42.0">******************+#%%%%%%%%%%*++*******************</tspan>
+<tspan x="17.0" y="52.0">***************++##@@@@@@@@@@@%##*+*****************</tspan>
+<tspan x="17.0" y="62.0">***************##@@@@@@@@@@@@@@@@@#*+***************</tspan>
+<tspan x="17.0" y="72.0">**************#@@@@@@@@@@@@@@@@@@@@@#*+*************</tspan>
+<tspan x="17.0" y="82.0">*************#@@@@@@@@@@@@@@@@@@@@@@@@**************</tspan>
+<tspan x="17.0" y="92.0">************#@@@@@@@@@@@@@@@@@@@@@@@@@@*+***********</tspan>
+<tspan x="17.0" y="102.0">************@@@@@@@@@@@@@@@@@@@@@@@@@@@@************</tspan>
+<tspan x="17.0" y="112.0">***********#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+**********</tspan>
+<tspan x="17.0" y="122.0">***********@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@***********</tspan>
+<tspan x="17.0" y="132.0">**********#@@@@@@@@@@@%@@@@@@@@@@@@@@@@@@@+*********</tspan>
+<tspan x="17.0" y="142.0">**********@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@**********</tspan>
+<tspan x="17.0" y="152.0">*********#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+********</tspan>
+<tspan x="17.0" y="162.0">********#@@@@@@@@@@@@@@@@@@@@@=#@@@@@@@@@@@*********</tspan>
+<tspan x="17.0" y="172.0">******#@@@@@@@@@@@@@@@@@@@@@@@-*@@@@@@@@@@@@********</tspan>
+<tspan x="17.0" y="182.0">********#@@@@@@@@@@@@@@@@@@@@-.:#@@@@@@@@@@@@*******</tspan>
+<tspan x="17.0" y="192.0">*******+*@@@@@@@@@@@@@@@@@@@@-..#@+*@@@@@@@*********</tspan>
+<tspan x="17.0" y="202.0">********#@@@@@@@@@@@@@@@@@@@-...#@++@@@@@@@+********</tspan>
+<tspan x="17.0" y="212.0">*********#@@@@@@@@@@@@@@@@@@@-..#@@@@@@@@@@*********</tspan>
+<tspan x="17.0" y="222.0">**********@@@@@@@@@@@@@@@=%@=..*@*-#@@@@@@@*********</tspan>
+<tspan x="17.0" y="232.0">**********#@@@@@@@@@@@@@@%@@%: #**%@@@@@@@**********</tspan>
+<tspan x="17.0" y="242.0">***********@@:::@@@@@@@@@@@@@@%@@@@@@@@@@@+*********</tspan>
+<tspan x="17.0" y="252.0">***********@=.:::%@@*=%+=@@*:%#-%#-#@@%@@***********</tspan>
+<tspan x="17.0" y="262.0">***********@:..:.%@+..#. @@: #= #+ =@%#@@+**********</tspan>
+<tspan x="17.0" y="272.0">***********@:..:.-=...#. -=. #= :*-.-+@@@+**********</tspan>
+<tspan x="17.0" y="282.0">***********##:........:#.   ++...==  -@@#***********</tspan>
+<tspan x="17.0" y="292.0">************%#: +:.....=####+....-*##%@#+***********</tspan>
+<tspan x="17.0" y="302.0">*************%#.@:......=+++....:--+-#@+************</tspan>
+<tspan x="17.0" y="312.0">*************+@#@#..............:.. :*#*************</tspan>
+<tspan x="17.0" y="322.0">**************%@@@*...........  ... +@+*************</tspan>
+<tspan x="17.0" y="332.0">**************+%@@@=:........-++:..:##**************</tspan>
+<tspan x="17.0" y="342.0">***************+#%@*+-.......=##- :#%+**************</tspan>
+<tspan x="17.0" y="352.0">*************++###@=-+-:.......  :%%+***************</tspan>
+<tspan x="17.0" y="362.0">*************##@@@@=:-++-:.....:=##+****************</tspan>
+<tspan x="17.0" y="372.0">************#@@@@@@=::-=++-:---%@%*+****************</tspan>
+<tspan x="17.0" y="382.0">***********#@@@@@@@=:-::-===@@@@@@@#*+**************</tspan>
+<tspan x="17.0" y="392.0">**********#@@@@@@@@-.::-::::%@@@@@@@@***************</tspan>
+<tspan x="17.0" y="402.0">**********@@@@@@@@@-..::::-:#@@@@@@@@%+*************</tspan>
+<tspan x="17.0" y="412.0">**********@@@@@@@@@=....::::.#@@@@@@@@**************</tspan>
+<tspan x="17.0" y="422.0">*********#@@@@@@@@@@=........*@@@@@@@@@+************</tspan>
+<tspan x="17.0" y="432.0">********#@@@@@@@@@@@@@=.::::.#@@@@@@@@@*************</tspan>
+<tspan x="17.0" y="442.0">*******#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@************</tspan>
+<tspan x="17.0" y="452.0">******#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@***********</tspan>
+<tspan x="17.0" y="462.0">****+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@**********</tspan>
+<tspan x="17.0" y="472.0">****+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*********</tspan>
+<tspan x="17.0" y="482.0">***+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*********</tspan>
+<tspan x="17.0" y="492.0">***+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@********</tspan>
+<tspan x="17.0" y="502.0">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@********</tspan>
+<tspan x="17.0" y="512.0">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*******</tspan>
+<tspan x="17.0" y="522.0">*+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+******</tspan></text>
+<text x="15" y="30" fill="url(#portraitGradient)" font-size="10" class="ascii-art"><tspan x="15" y="30">*******************+++++++++++**********************</tspan>
 <tspan x="15" y="40">******************+#%%%%%%%%%%*++*******************</tspan>
 <tspan x="15" y="50">***************++##@@@@@@@@@@@%##*+*****************</tspan>
 <tspan x="15" y="60">***************##@@@@@@@@@@@@@@@@@#*+***************</tspan>
@@ -57,4 +157,4 @@
 <tspan x="15" y="500">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@********</tspan>
 <tspan x="15" y="510">**+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*******</tspan>
 <tspan x="15" y="520">*+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+******</tspan></text>
-<text x="390" y="30" fill="#24292f"><tspan x="390" y="30">Az@NotAzie</tspan><tspan class="cc"> —————————————————————————————————————————————</tspan><tspan x="390" y="50" class="cc">. </tspan><tspan class="key">OS</tspan><tspan class="cc">.......................................</tspan><tspan class="value" y="50" font-size="12.0" x="970" text-anchor="end">Win 10/11, Android 12+, Linux</tspan><tspan x="390" y="68" class="cc">. </tspan><tspan class="key">Uptime</tspan><tspan class="cc">.....................................</tspan><tspan class="value" y="68" font-size="12.0" x="970" text-anchor="end">18 years, 9 months, 21 days</tspan><tspan x="390" y="86" class="cc">. </tspan><tspan class="key">Host</tspan><tspan class="cc">...................................................</tspan><tspan class="value" y="86" font-size="12.0" x="970" text-anchor="end">CS Undergrad</tspan><tspan x="390" y="104" class="cc">. </tspan><tspan class="key">Kernel</tspan><tspan class="cc">................................................</tspan><tspan class="value" y="104" font-size="12.0" x="970" text-anchor="end">Linux, Windows</tspan><tspan x="390" y="122" class="cc">. </tspan><tspan class="key">DE / WM</tspan><tspan class="cc">...............................................</tspan><tspan class="value" y="122" font-size="12.0" x="970" text-anchor="end">Hyprland, KDE</tspan><tspan x="390" y="140" class="cc">. </tspan><tspan class="key">Shell / Term</tspan><tspan class="cc">........................................</tspan><tspan class="value" y="140" font-size="12.0" x="970" text-anchor="end">TTY, Bash, Kitty</tspan><tspan x="390" y="158" class="cc">. </tspan><tspan class="key">IDE</tspan><tspan class="cc">.....................................</tspan><tspan class="value" y="158" font-size="12.0" x="970" text-anchor="end">VS Code, JetBrains, Vim/Neovim</tspan><tspan x="390" y="178" class="cc">. </tspan><tspan class="key">Languages.Programming</tspan><tspan class="cc">..............</tspan><tspan class="value" y="178" font-size="12.0" x="970" text-anchor="end">Python, TypeScript, JavaScript, Lean</tspan><tspan x="390" y="196" class="cc">. </tspan><tspan class="key">Languages.Computer</tspan><tspan class="cc">.....................</tspan><tspan class="value" y="196" font-size="12.0" x="970" text-anchor="end">CSS, HTML, Dockerfile, Makefile</tspan><tspan x="390" y="214" class="cc">. </tspan><tspan class="key">Languages.Real</tspan><tspan class="cc">..............................</tspan><tspan class="value" y="214" font-size="12.0" x="970" text-anchor="end">HI, TA, EN, UR, AR, DE(l)</tspan><tspan x="390" y="234" class="cc">. </tspan><tspan class="key">Hobbies.Software</tspan><tspan class="cc">..............</tspan><tspan class="value" y="234" font-size="12.0" x="970" text-anchor="end">Discord bots, FNF mods, net diving, ricing</tspan><tspan x="390" y="252" class="cc">. </tspan><tspan class="key">Hobbies.Hardware</tspan><tspan class="cc">...........................</tspan><tspan class="value" y="252" font-size="12.0" x="970" text-anchor="end">Art, psychology, philosophy</tspan><tspan x="390" y="274" class="cc">. </tspan><tspan class="key">Building</tspan><tspan class="cc">....................................................</tspan><tspan class="value" y="274" font-size="12.0" x="970" text-anchor="end">Marrow</tspan><tspan x="390" y="292" class="cc">. </tspan><tspan class="key">Packages</tspan><tspan class="cc">.................................................</tspan><tspan class="value" y="292" font-size="12.0" x="970" text-anchor="end">Set secret</tspan><tspan x="390" y="320">- Contact </tspan><tspan class="cc">——————————————————————————————————————————————————</tspan><tspan x="390" y="338" class="cc">. </tspan><tspan class="key">Email.Personal</tspan><tspan class="cc">................................</tspan><tspan class="value" y="338" font-size="12.0" x="970" text-anchor="end">mazinullah317@gmail.com</tspan><tspan x="390" y="356" class="cc">. </tspan><tspan class="key">LinkedIn</tspan><tspan class="cc">.........................................</tspan><tspan class="value" y="356" font-size="12.0" x="970" text-anchor="end">mohammed-mazin-ullah</tspan><tspan x="390" y="374" class="cc">. </tspan><tspan class="key">Discord</tspan><tspan class="cc">......................................................</tspan><tspan class="value" y="374" font-size="12.0" x="970" text-anchor="end">2__o.</tspan><tspan x="390" y="392" class="cc">. </tspan><tspan class="key">Instagram</tspan><tspan class="cc">...................................................</tspan><tspan class="value" y="392" font-size="12.0" x="970" text-anchor="end">a._zix</tspan><tspan x="390" y="420">- GitHub Stats </tspan><tspan class="cc">——————————————————————————————————————————————————</tspan><tspan x="390" y="438" class="cc">. </tspan><tspan class="key">Repos</tspan><tspan class="cc">...............................</tspan><tspan class="value" y="438" font-size="12.0" x="970" text-anchor="end">43 {Contributed: 1} | Merged PRs: 1</tspan><tspan x="390" y="456" class="cc">. </tspan><tspan class="key">Commits</tspan><tspan class="cc">..............................</tspan><tspan class="value" y="456" font-size="12.0" x="970" text-anchor="end">958 | Active days (past year): 40</tspan><tspan x="390" y="474" class="cc">. </tspan><tspan class="key">Lines of Code on GitHub</tspan><tspan class="cc">................</tspan><tspan class="value" y="474" font-size="12.0" x="970" text-anchor="end">324,238 ( <tspan class="addColor">363,861++</tspan><tspan class="value">, </tspan><tspan class="delColor">39,623--</tspan><tspan class="value"> )</tspan></tspan></text></svg>
+<text x="390" y="30" fill="#24292f"><tspan x="390" y="30">Az@NotAzie</tspan><tspan class="cc"> —————————————————————————————————————————————</tspan><tspan x="390" y="50" class="cc">. </tspan><tspan class="key">OS</tspan><tspan class="cc">..................................</tspan><tspan class="value" y="50" font-size="13.0" x="970" text-anchor="end">Win 10/11, Android 12+, Linux</tspan><tspan x="390" y="68" class="cc">. </tspan><tspan class="key">Uptime</tspan><tspan class="cc">................................</tspan><tspan class="value" y="68" font-size="13.0" x="970" text-anchor="end">18 years, 9 months, 21 days</tspan><tspan x="390" y="86" class="cc">. </tspan><tspan class="key">Host</tspan><tspan class="cc">...............................................</tspan><tspan class="value" y="86" font-size="13.0" x="970" text-anchor="end">CS Undergrad</tspan><tspan x="390" y="104" class="cc">. </tspan><tspan class="key">Kernel</tspan><tspan class="cc">...........................................</tspan><tspan class="value" y="104" font-size="13.0" x="970" text-anchor="end">Linux, Windows</tspan><tspan x="390" y="122" class="cc">. </tspan><tspan class="key">DE / WM</tspan><tspan class="cc">...........................................</tspan><tspan class="value" y="122" font-size="13.0" x="970" text-anchor="end">Hyprland, KDE</tspan><tspan x="390" y="140" class="cc">. </tspan><tspan class="key">Shell / Term</tspan><tspan class="cc">...................................</tspan><tspan class="value" y="140" font-size="13.0" x="970" text-anchor="end">TTY, Bash, Kitty</tspan><tspan x="390" y="158" class="cc">. </tspan><tspan class="key">IDE</tspan><tspan class="cc">................................</tspan><tspan class="value" y="158" font-size="13.0" x="970" text-anchor="end">VS Code, JetBrains, Vim/Neovim</tspan><tspan x="390" y="178" class="cc">. </tspan><tspan class="key">Languages.Programming</tspan><tspan class="cc">.........</tspan><tspan class="value" y="178" font-size="13.0" x="970" text-anchor="end">Python, TypeScript, JavaScript, Lean</tspan><tspan x="390" y="196" class="cc">. </tspan><tspan class="key">Languages.Computer</tspan><tspan class="cc">................</tspan><tspan class="value" y="196" font-size="13.0" x="970" text-anchor="end">CSS, HTML, Dockerfile, Makefile</tspan><tspan x="390" y="214" class="cc">. </tspan><tspan class="key">Languages.Real</tspan><tspan class="cc">.........................</tspan><tspan class="value" y="214" font-size="13.0" x="970" text-anchor="end">HI, TA, EN, UR, AR, DE(l)</tspan><tspan x="390" y="234" class="cc">. </tspan><tspan class="key">Hobbies.Software</tspan><tspan class="cc">.........</tspan><tspan class="value" y="234" font-size="13.0" x="970" text-anchor="end">Discord bots, FNF mods, net diving, ricing</tspan><tspan x="390" y="252" class="cc">. </tspan><tspan class="key">Hobbies.Hardware</tspan><tspan class="cc">......................</tspan><tspan class="value" y="252" font-size="13.0" x="970" text-anchor="end">Art, psychology, philosophy</tspan><tspan x="390" y="274" class="cc">. </tspan><tspan class="key">Building</tspan><tspan class="cc">................................................</tspan><tspan class="value" y="274" font-size="13.0" x="970" text-anchor="end">Marrow</tspan><tspan x="390" y="292" class="cc">. </tspan><tspan class="key">Packages</tspan><tspan class="cc">............................................</tspan><tspan class="value" y="292" font-size="13.0" x="970" text-anchor="end">Set secret</tspan><tspan x="390" y="320">- Contact </tspan><tspan class="cc">——————————————————————————————————————————————————</tspan><tspan x="390" y="338" class="cc">. </tspan><tspan class="key">Email.Personal</tspan><tspan class="cc">...........................</tspan><tspan class="value" y="338" font-size="13.0" x="970" text-anchor="end">mazinullah317@gmail.com</tspan><tspan x="390" y="356" class="cc">. </tspan><tspan class="key">LinkedIn</tspan><tspan class="cc">....................................</tspan><tspan class="value" y="356" font-size="13.0" x="970" text-anchor="end">mohammed-mazin-ullah</tspan><tspan x="390" y="374" class="cc">. </tspan><tspan class="key">Discord</tspan><tspan class="cc">..................................................</tspan><tspan class="value" y="374" font-size="13.0" x="970" text-anchor="end">2__o.</tspan><tspan x="390" y="392" class="cc">. </tspan><tspan class="key">Instagram</tspan><tspan class="cc">...............................................</tspan><tspan class="value" y="392" font-size="13.0" x="970" text-anchor="end">a._zix</tspan><tspan x="390" y="420">- GitHub Stats </tspan><tspan class="cc">——————————————————————————————————————————————————</tspan><tspan x="390" y="438" class="cc">. </tspan><tspan class="key">Repos</tspan><tspan class="cc">..........................</tspan><tspan class="value" y="438" font-size="13.0" x="970" text-anchor="end">43 {Contributed: 1} | Merged PRs: 1</tspan><tspan x="390" y="456" class="cc">. </tspan><tspan class="key">Commits</tspan><tspan class="cc">.........................</tspan><tspan class="value" y="456" font-size="13.0" x="970" text-anchor="end">958 | Active days (past year): 40</tspan><tspan x="390" y="474" class="cc">. </tspan><tspan class="key">Lines of Code on GitHub</tspan><tspan class="cc">...........</tspan><tspan class="value" y="474" font-size="13.0" x="970" text-anchor="end">324,238 ( <tspan class="addColor">363,861++</tspan><tspan class="value">, </tspan><tspan class="delColor">39,623--</tspan><tspan class="value"> )</tspan></tspan></text></svg>

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import calendar
+import copy
 import json
 import os
 import sys
@@ -39,7 +40,7 @@ COMPUTER_LANGUAGES = {
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
 VALUE_RIGHT = 970
-MONO_CHAR_WIDTH = 8.4
+MONO_CHAR_WIDTH = 9.0
 
 
 class GitHub:
@@ -361,14 +362,14 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
 
     label_node = make_tspan(label, css_class="key")
     dots_node = make_tspan("", css_class="cc")
-    value_node = make_tspan(value, css_class="value", y=y, font_size=12)
+    value_node = make_tspan(value, css_class="value", y=y, font_size=13)
     for offset, node in enumerate((label_node, dots_node, value_node), start=1):
         card_text.insert(start + offset, node)
 
-    label_end = 406 + len(label) * MONO_CHAR_WIDTH
-    font_size = 12.0
+    label_end = 408 + len(label) * MONO_CHAR_WIDTH
+    font_size = 13.0
     value_start = VALUE_RIGHT - len(value) * font_size * 0.6
-    while font_size > 9.0 and value_start < label_end + 16:
+    while font_size > 10.0 and value_start < label_end + 16:
         font_size -= 0.5
         value_start = VALUE_RIGHT - len(value) * font_size * 0.6
     value_node.set("font-size", str(font_size))
@@ -414,9 +415,91 @@ def set_code_palette(root: ET.Element, light: bool) -> None:
         style.text = f"{style_text}\n{additions}\n{deletions}"
 
 
+def style_ascii_art(root: ET.Element, light: bool) -> None:
+    art = next(
+        element for element in root.iter(f"{{{SVG_NS}}}text")
+        if element.attrib.get("x") == "15"
+    )
+    art.set("class", "ascii-art")
+    art.set("fill", "url(#portraitGradient)")
+
+    definitions = root.find(f"{{{SVG_NS}}}defs")
+    if definitions is None:
+        definitions = ET.Element(f"{{{SVG_NS}}}defs")
+        root.insert(0, definitions)
+    gradient = next(
+        (
+            element for element in definitions
+            if element.tag == f"{{{SVG_NS}}}linearGradient"
+            and element.attrib.get("id") == "portraitGradient"
+        ),
+        None,
+    )
+    if gradient is None:
+        gradient = ET.SubElement(
+            definitions,
+            f"{{{SVG_NS}}}linearGradient",
+            {
+                "id": "portraitGradient",
+                "x1": "0%",
+                "y1": "0%",
+                "x2": "0%",
+                "y2": "100%",
+            },
+        )
+    else:
+        gradient.clear()
+        gradient.set("id", "portraitGradient")
+        gradient.set("x1", "0%")
+        gradient.set("y1", "0%")
+        gradient.set("x2", "0%")
+        gradient.set("y2", "100%")
+    blue, orange = ("#0a3069", "#953800") if light else ("#a5d6ff", "#ffa657")
+    gradient_stops = (("0%", blue), ("40%", blue), ("60%", orange), ("100%", orange))
+    for offset, color in gradient_stops:
+        ET.SubElement(
+            gradient,
+            f"{{{SVG_NS}}}stop",
+            {"offset": offset, "stop-color": color},
+        )
+
+    depth_layers = (
+        ("ascii-depth-far", 4, "#b8c2cd" if light else "#1c2733", "0.55"),
+        ("ascii-depth", 2, "#75869a" if light else "#303d4b", "0.85"),
+    )
+    for css_class, offset, fill, opacity in depth_layers:
+        depth = next(
+            (
+                element for element in root.iter(f"{{{SVG_NS}}}text")
+                if element.attrib.get("class") == css_class
+            ),
+            None,
+        )
+        if depth is None:
+            depth = copy.deepcopy(art)
+            depth.set("class", css_class)
+            for element in depth.iter():
+                for axis in ("x", "y"):
+                    coordinate = element.attrib.get(axis)
+                    if coordinate is not None:
+                        element.set(axis, str(float(coordinate) + offset))
+            root.insert(list(root).index(art), depth)
+        depth.set("fill", fill)
+        depth.set("opacity", opacity)
+
+    for css_class, _, _, _ in depth_layers:
+        depth = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == css_class
+        )
+        root.remove(depth)
+        root.insert(list(root).index(art), depth)
+
+
 def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     tree = ET.parse(path)
     root = tree.getroot()
+    root.set("font-size", "15")
     unwrap_links(root)
     for element in root.iter():
         element.attrib.pop("href", None)
@@ -426,6 +509,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
     )
+    style_ascii_art(root, light="light" in path.name)
     remove_row(card_text, 510)
     remove_row(card_text, 492)
     rows = (

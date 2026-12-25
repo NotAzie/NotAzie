@@ -91,6 +91,7 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         rendered = render_svg(ROOT / "dark_mode.svg", fields)
         root = ET.fromstring(rendered)
+        light_root = ET.fromstring(render_svg(ROOT / "light_mode.svg", fields))
         content = "".join(root.itertext())
         rendered_art = next(
             element for element in root.iter(f"{{{SVG_NS}}}text")
@@ -127,6 +128,45 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertFalse(any("href" in element.attrib for element in root.iter()))
         self.assertTrue(aligned_values)
         self.assertEqual(aligned_values, [("970", "end")] * len(aligned_values))
+        self.assertEqual(root.attrib["font-size"], "15")
+        self.assertTrue(
+            all(
+                node.attrib["font-size"] == "13.0"
+                for node in card.iter(f"{{{SVG_NS}}}tspan")
+                if node.attrib.get("class") == "value" and node.attrib.get("x")
+            )
+        )
+        self.assertEqual(
+            len([
+                element for element in root.iter(f"{{{SVG_NS}}}linearGradient")
+                if element.attrib.get("id") == "portraitGradient"
+            ]),
+            1,
+        )
+        self.assertEqual(
+            {
+                element.attrib.get("class")
+                for element in root.iter(f"{{{SVG_NS}}}text")
+                if element.attrib.get("class", "").startswith("ascii-depth")
+            },
+            {"ascii-depth", "ascii-depth-far"},
+        )
+        gradient = next(
+            element for element in root.iter(f"{{{SVG_NS}}}linearGradient")
+            if element.attrib.get("id") == "portraitGradient"
+        )
+        self.assertEqual(
+            {element.attrib["stop-color"] for element in gradient},
+            {"#a5d6ff", "#ffa657"},
+        )
+        light_gradient = next(
+            element for element in light_root.iter(f"{{{SVG_NS}}}linearGradient")
+            if element.attrib.get("id") == "portraitGradient"
+        )
+        self.assertEqual(
+            {element.attrib["stop-color"] for element in light_gradient},
+            {"#0a3069", "#953800"},
+        )
         self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
         self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))
