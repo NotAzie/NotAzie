@@ -54,7 +54,7 @@ ASCII_TOP = 50
 ASCII_LINE_HEIGHT = 9
 ASCII_CELL_ASPECT = 0.6
 ASCII_DENSITY_RAMP = " .,:;irsXA253hMHGS#9B&@"
-MAX_AVATAR_BYTES = 2 * 1024 * 1024
+MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
 
 
 class GitHub:
@@ -205,11 +205,11 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     try:
         with Image.open(BytesIO(image_data)) as image:
             if image.width * image.height > 4_000_000:
-                raise RuntimeError("Profile avatar image dimensions are too large.")
+                raise RuntimeError("Profile image dimensions are too large.")
             image.thumbnail((128, 128))
             pixels = image.convert("RGBA").tobytes()
     except (UnidentifiedImageError, OSError, ValueError) as error:
-        raise RuntimeError("Could not decode the GitHub profile avatar image.") from error
+        raise RuntimeError("Could not decode the profile image.") from error
 
     visible_pixels = [
         pixels[index:index + 3]
@@ -217,7 +217,7 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
         if pixels[index + 3] >= 128
     ]
     if not visible_pixels:
-        raise RuntimeError("GitHub profile avatar contains no visible pixels.")
+        raise RuntimeError("The profile image contains no visible pixels.")
 
     samples = Image.new("RGB", (len(visible_pixels), 1))
     samples.putdata([tuple(pixel) for pixel in visible_pixels])
@@ -227,7 +227,7 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     histogram = quantized.getcolors(maxcolors=256)
     palette = quantized.getpalette()
     if histogram is None or palette is None:
-        raise RuntimeError("Could not extract colors from the GitHub profile avatar.")
+        raise RuntimeError("Could not extract colors from the profile image.")
 
     samples_by_color = []
     for count, index in histogram:
@@ -241,31 +241,53 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     ]
 
 
-def fetch_avatar_image(avatar_url: str) -> bytes:
-    parts = urllib.parse.urlsplit(avatar_url)
-    if parts.scheme != "https" or parts.hostname != "avatars.githubusercontent.com":
-        raise RuntimeError("GitHub returned an unexpected profile avatar URL.")
+def fetch_profile_image(image_url: str) -> bytes:
+    parts = urllib.parse.urlsplit(image_url)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise RuntimeError("PROFILE_IMAGE_URL must be a public HTTPS image URL.")
 
-    query = dict(urllib.parse.parse_qsl(parts.query))
-    query["size"] = "128"
-    url = urllib.parse.urlunsplit(
-        (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query), "")
-    )
     request = urllib.request.Request(
-        url, headers={"User-Agent": "NotAzie-profile-card"}
+        image_url, headers={"User-Agent": "NotAzie-profile-card"}
     )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            image_data = response.read(MAX_AVATAR_BYTES + 1)
+            final_url = urllib.parse.urlsplit(response.geturl())
+            if final_url.scheme != "https" or not final_url.hostname:
+                raise RuntimeError("PROFILE_IMAGE_URL redirected to a non-HTTPS URL.")
+            image_data = response.read(MAX_PROFILE_IMAGE_BYTES + 1)
     except (urllib.error.URLError, TimeoutError) as error:
-        raise RuntimeError("Could not download the GitHub profile avatar.") from error
-    if len(image_data) > MAX_AVATAR_BYTES:
-        raise RuntimeError("GitHub profile avatar image exceeds the 2 MiB limit.")
+        raise RuntimeError(f"Could not download PROFILE_IMAGE_URL: {error}") from error
+    if len(image_data) > MAX_PROFILE_IMAGE_BYTES:
+        raise RuntimeError("PROFILE_IMAGE_URL image exceeds the 2 MiB limit.")
     return image_data
 
 
-def fetch_avatar_palette(avatar_url: str) -> list[str]:
-    return extract_profile_palette(fetch_avatar_image(avatar_url))
+def existing_portrait_palette(path: Path) -> list[str]:
+    root = ET.parse(path).getroot()
+    portrait = next(
+        (
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        ),
+        None,
+    )
+    if portrait is None:
+        raise RuntimeError(f"Profile SVG has no ASCII portrait: {path}")
+    palette = list(
+        dict.fromkeys(
+            element.attrib["fill"]
+            for element in portrait.iter(f"{{{SVG_NS}}}tspan")
+            if element.attrib.get("fill")
+        )
+    )
+    if not palette:
+        raise RuntimeError(f"Profile SVG portrait has no color palette: {path}")
+    return palette
 
 
 def color_contrast(first: tuple[int, int, int], second: tuple[int, int, int]) -> float:
@@ -291,7 +313,7 @@ def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
     if not palette or any(
         not re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in palette
     ):
-        raise RuntimeError("A valid avatar-derived profile palette is required.")
+        raise RuntimeError("A valid image-derived profile palette is required.")
 
     background = (246, 248, 250) if light else (22, 27, 34)
     minimum_contrast = 3.0
@@ -830,7 +852,7 @@ def style_ascii_art(
     root: ET.Element,
     source_palette: list[str],
     palette: list[str],
-    avatar_image: bytes,
+    image_data: bytes,
 ) -> None:
     art = next(
         element for element in root.iter(f"{{{SVG_NS}}}text")
@@ -844,15 +866,41 @@ def style_ascii_art(
     rows = list(art)
     width = ASCII_COLUMNS
     if not width or len(source_palette) != len(palette):
-        raise RuntimeError("The ASCII portrait requires a usable avatar palette.")
+        raise RuntimeError("The ASCII portrait requires a usable image palette.")
     try:
-        with Image.open(BytesIO(avatar_image)) as image:
-            avatar = image.convert("RGB")
+        with Image.open(BytesIO(image_data)) as image:
+            source_image = image.convert("RGBA")
+            corners = [
+                source_image.getpixel(point)
+                for point in (
+                    (0, 0),
+                    (source_image.width - 1, 0),
+                    (0, source_image.height - 1),
+                    (source_image.width - 1, source_image.height - 1),
+                )
+            ]
+            visible_corners = [pixel[:3] for pixel in corners if pixel[3] >= 32]
+            background_color = None
+            if len(visible_corners) == 4:
+                background_color = tuple(
+                    round(sum(pixel[channel] for pixel in visible_corners) / 4)
+                    for channel in range(3)
+                )
+                if any(
+                    sum(
+                        (pixel[channel] - background_color[channel]) ** 2
+                        for channel in range(3)
+                    ) > 24**2
+                    for pixel in visible_corners
+                ):
+                    background_color = None
             content_height = round(
-                width * ASCII_CELL_ASPECT / (avatar.width / avatar.height)
+                width * ASCII_CELL_ASPECT / (source_image.width / source_image.height)
             )
             content_height = max(1, min(len(rows), content_height))
-            sampled = avatar.resize((width, content_height), Image.Resampling.NEAREST)
+            sampled = source_image.resize(
+                (width, content_height), Image.Resampling.NEAREST
+            )
             pixel_rows = [
                 [
                     sampled.getpixel((x, y))
@@ -861,7 +909,7 @@ def style_ascii_art(
                 for y in range(content_height)
             ]
     except (UnidentifiedImageError, OSError, ValueError) as error:
-        raise RuntimeError("Could not sample colors from the profile avatar.") from error
+        raise RuntimeError("Could not sample colors from the profile image.") from error
 
     first_content_row = (len(rows) - content_height) // 2
     source_rgb = [
@@ -890,8 +938,18 @@ def style_ascii_art(
 
         cells = []
         for pixel in pixel_rows[sampled_row]:
+            is_background = (
+                background_color is not None
+                and sum(
+                    (pixel[channel] - background_color[channel]) ** 2
+                    for channel in range(3)
+                ) <= 24**2
+            )
+            if pixel[3] < 32 or is_background:
+                cells.append((" ", palette[0]))
+                continue
             linear_channels = []
-            for channel in pixel:
+            for channel in pixel[:3]:
                 channel /= 255
                 linear_channels.append(
                     channel / 12.92
@@ -908,7 +966,7 @@ def style_ascii_art(
             character = ASCII_DENSITY_RAMP[
                 round((1 - brightness) * (len(ASCII_DENSITY_RAMP) - 1))
             ]
-            cells.append((character, color_for(pixel)))
+            cells.append((character, color_for(pixel[:3])))
 
         row.text = None
         run_start = 0
@@ -1003,8 +1061,9 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     portrait_palette = brighten_portrait_palette(
         source_palette, amount=0.12 if light else 0.35
     )
-    avatar_image = base64.b64decode(fields["avatar_image"], validate=True)
-    style_ascii_art(root, source_palette, portrait_palette, avatar_image)
+    profile_image = base64.b64decode(fields["profile_image"], validate=True)
+    if profile_image:
+        style_ascii_art(root, source_palette, portrait_palette, profile_image)
     set_section_heading_y(card_text, "Contact", 326)
     remove_row(card_text, 510)
     remove_row(card_text, 492)
@@ -1086,11 +1145,13 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         raise RuntimeError(f"No public repositories found for {USERNAME}.")
 
     profile = api.get(f"/users/{USERNAME}")
-    avatar_url = profile.get("avatar_url")
-    if not avatar_url:
-        raise RuntimeError("GitHub profile response is missing its avatar URL.")
-    avatar_image = fetch_avatar_image(avatar_url)
-    palette = extract_profile_palette(avatar_image)
+    profile_image_url = os.environ.get("PROFILE_IMAGE_URL", "").strip()
+    profile_image = fetch_profile_image(profile_image_url) if profile_image_url else b""
+    palette = (
+        extract_profile_palette(profile_image)
+        if profile_image
+        else existing_portrait_palette(ROOT / "dark_mode.svg")
+    )
     start = today - timedelta(days=365)
     author_id, contributed, active_days = get_contribution_data(api, start, today)
     code_commits, additions, deletions, top_repo_name, cadence = get_code_stats(
@@ -1126,7 +1187,7 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "hardware_hobbies": "Art, psychology, philosophy",
         "uptime": age_text(birthday, today),
         "palette": ",".join(palette),
-        "avatar_image": base64.b64encode(avatar_image).decode("ascii"),
+        "profile_image": base64.b64encode(profile_image).decode("ascii"),
         "runtime": runtime,
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),

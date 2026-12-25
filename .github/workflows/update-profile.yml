@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "15 0 * * *"
   workflow_dispatch:
+    inputs:
+      profile_image_url:
+        description: "Optional direct HTTPS raster-image URL for the ASCII portrait"
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -19,12 +24,13 @@ jobs:
       - name: Install profile renderer dependencies
         run: python3 -m pip install -r requirements.txt
       - name: Refresh profile SVGs
-        # Set GH_REPOS_TOKEN (metadata:read), GH_PACKAGES_TOKEN (read:packages), and PROFILE_BIRTHDAY in Actions secrets.
+        # Set PROFILE_IMAGE_URL in Actions variables; other required values are Actions secrets.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPOS_TOKEN: ${{ secrets.GH_REPOS_TOKEN }}
           GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
           PROFILE_BIRTHDAY: ${{ secrets.PROFILE_BIRTHDAY }}
+          PROFILE_IMAGE_URL: ${{ github.event.inputs.profile_image_url || vars.PROFILE_IMAGE_URL }}
         run: python3 scripts/update_profile.py
       - name: Commit refreshed profile
         run: |

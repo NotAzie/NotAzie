@@ -14,7 +14,8 @@ from scripts.update_profile import (
     add_months,
     brighten_portrait_palette,
     extract_profile_palette,
-    fetch_avatar_palette,
+    existing_portrait_palette,
+    fetch_profile_image,
     get_build_status,
     get_code_stats,
     get_package_count,
@@ -76,7 +77,7 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertEqual(sparkline[5], "█")
         self.assertEqual(make_sparkline([]), "········")
 
-    def test_profile_palette_is_sampled_from_avatar_pixels(self):
+    def test_profile_palette_is_sampled_from_source_image_pixels(self):
         source_colors = ["#e63946", "#457b9d", "#2a9d8f", "#f4a261"]
         image = Image.new("RGB", (16, 16))
         for y in range(16):
@@ -91,23 +92,82 @@ class ProfileUpdateTests(unittest.TestCase):
 
         self.assertEqual(set(extract_profile_palette(image_data.getvalue())), set(source_colors))
 
-    def test_avatar_palette_fetch_uses_github_image_and_no_fallback(self):
+    def test_profile_image_fetch_accepts_public_https_urls(self):
         image = Image.new("RGB", (4, 4), "#705875")
         image_data = BytesIO()
         image.save(image_data, format="PNG")
 
+        class FakeResponse(BytesIO):
+            def geturl(self):
+                return "https://images.example.com/arch.png"
+
         with patch(
             "scripts.update_profile.urllib.request.urlopen",
-            return_value=BytesIO(image_data.getvalue()),
+            return_value=FakeResponse(image_data.getvalue()),
         ) as open_url:
-            palette = fetch_avatar_palette(
-                "https://avatars.githubusercontent.com/u/123?v=4"
+            downloaded = fetch_profile_image(
+                "https://images.example.com/arch.png"
             )
 
-        self.assertEqual(palette, ["#705875"])
-        self.assertIn("size=128", open_url.call_args.args[0].full_url)
+        self.assertEqual(downloaded, image_data.getvalue())
+        self.assertEqual(
+            open_url.call_args.args[0].full_url,
+            "https://images.example.com/arch.png",
+        )
         with self.assertRaises(RuntimeError):
-            fetch_avatar_palette("https://example.com/avatar.png")
+            fetch_profile_image("http://images.example.com/arch.png")
+        with self.assertRaises(RuntimeError):
+            fetch_profile_image("https://user:pass@images.example.com/arch.png")
+
+    def test_existing_portrait_palette_is_available_as_fallback(self):
+        palette = existing_portrait_palette(ROOT / "dark_mode.svg")
+        self.assertTrue(palette)
+        self.assertEqual(len(palette), len(set(palette)))
+
+    def test_transparent_image_background_stays_empty_in_ascii(self):
+        image = Image.new("RGBA", (80, 80), (0, 0, 0, 0))
+        for y in range(16, 64):
+            for x in range(24, 56):
+                image.putpixel((x, y), (50, 100, 220, 255))
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        root = ET.parse(ROOT / "dark_mode.svg").getroot()
+        style_ascii_art(root, ["#3264dc"], ["#3264dc"], image_data.getvalue())
+        portrait = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        )
+        rows = ["".join(row.itertext()) for row in portrait]
+        self.assertTrue(any(row.strip() for row in rows))
+        self.assertTrue(
+            all(not row[0].strip() and not row[-1].strip() for row in rows)
+        )
+
+    def test_solid_corner_background_stays_empty_in_ascii(self):
+        image = Image.new("RGB", (80, 80), "#e8e8e8")
+        for y in range(16, 64):
+            for x in range(24, 56):
+                image.putpixel((x, y), (45, 80, 190))
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        root = ET.parse(ROOT / "dark_mode.svg").getroot()
+        style_ascii_art(
+            root,
+            ["#2d50be", "#e8e8e8"],
+            ["#2d50be", "#e8e8e8"],
+            image_data.getvalue(),
+        )
+        portrait = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        )
+        rows = ["".join(row.itertext()) for row in portrait]
+        self.assertTrue(any(row.strip() for row in rows))
+        self.assertTrue(
+            all(not row[0].strip() and not row[-1].strip() for row in rows)
+        )
 
     def test_profile_palette_adapts_avatar_colors_for_each_theme(self):
         source_palette = ["#705875", "#f1cdba", "#131113", "#967061"]
@@ -140,8 +200,12 @@ class ProfileUpdateTests(unittest.TestCase):
         image.save(image_data, format="PNG")
 
         root = ET.parse(ROOT / "dark_mode.svg").getroot()
-        style_ascii_art(root, ["#000000", "#ffffff"], ["#000000", "#ffffff"],
-                        image_data.getvalue())
+        style_ascii_art(
+            root,
+            ["#000000", "#ffffff"],
+            ["#000000", "#ffffff"],
+            image_data.getvalue(),
+        )
         portrait = next(
             element for element in root.iter(f"{{{SVG_NS}}}text")
             if element.attrib.get("class") == "ascii-art"
@@ -290,7 +354,7 @@ class ProfileUpdateTests(unittest.TestCase):
                 )
         avatar_data = BytesIO()
         avatar.save(avatar_data, format="PNG")
-        fields["avatar_image"] = base64.b64encode(avatar_data.getvalue()).decode()
+        fields["profile_image"] = base64.b64encode(avatar_data.getvalue()).decode()
 
         source = ET.parse(ROOT / "dark_mode.svg").getroot()
         source_art = next(
@@ -447,6 +511,17 @@ class ProfileUpdateTests(unittest.TestCase):
             path = Path(temp_dir) / "dark_mode.svg"
             path.write_bytes(rendered)
             self.assertEqual(render_svg(path, fields), rendered)
+
+        fields["profile_image"] = ""
+        preserved = ET.fromstring(render_svg(ROOT / "dark_mode.svg", fields))
+        preserved_art = next(
+            element for element in preserved.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        )
+        self.assertEqual(
+            ["".join(row.itertext()) for row in preserved_art],
+            ["".join(row.itertext()) for row in source_art],
+        )
 
 
 if __name__ == "__main__":
