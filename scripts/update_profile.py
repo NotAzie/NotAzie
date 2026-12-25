@@ -234,7 +234,7 @@ def extract_profile_palette(image_data: bytes, color_count: int = 12) -> list[st
     ]
 
 
-def fetch_avatar_palette(avatar_url: str) -> list[str]:
+def fetch_avatar_image(avatar_url: str) -> bytes:
     parts = urllib.parse.urlsplit(avatar_url)
     if parts.scheme != "https" or parts.hostname != "avatars.githubusercontent.com":
         raise RuntimeError("GitHub returned an unexpected profile avatar URL.")
@@ -254,7 +254,11 @@ def fetch_avatar_palette(avatar_url: str) -> list[str]:
         raise RuntimeError("Could not download the GitHub profile avatar.") from error
     if len(image_data) > MAX_AVATAR_BYTES:
         raise RuntimeError("GitHub profile avatar image exceeds the 2 MiB limit.")
-    return extract_profile_palette(image_data)
+    return image_data
+
+
+def fetch_avatar_palette(avatar_url: str) -> list[str]:
+    return extract_profile_palette(fetch_avatar_image(avatar_url))
 
 
 def color_contrast(first: tuple[int, int, int], second: tuple[int, int, int]) -> float:
@@ -283,6 +287,7 @@ def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
         raise RuntimeError("A valid avatar-derived profile palette is required.")
 
     background = (246, 248, 250) if light else (22, 27, 34)
+    minimum_contrast = 3.0
     adjusted = []
     for color in palette:
         rgb = tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
@@ -297,11 +302,11 @@ def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
             )
 
         lightness = original_lightness
-        if color_contrast(color_at(lightness), background) < 4.5:
+        if color_contrast(color_at(lightness), background) < minimum_contrast:
             lower, upper = (0.0, lightness) if light else (lightness, 1.0)
             for _ in range(24):
                 candidate_lightness = (lower + upper) / 2
-                if color_contrast(color_at(candidate_lightness), background) >= 4.5:
+                if color_contrast(color_at(candidate_lightness), background) >= minimum_contrast:
                     if light:
                         lower = candidate_lightness
                     else:
@@ -796,41 +801,59 @@ def set_code_palette(root: ET.Element, light: bool) -> None:
         style.text = f"{style_text}\n{additions}\n{deletions}"
 
 
-def style_ascii_art(root: ET.Element, palette: list[str], light: bool) -> None:
+def style_ascii_art(
+    root: ET.Element,
+    source_palette: list[str],
+    palette: list[str],
+    avatar_image: bytes,
+) -> None:
     art = next(
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if element.attrib.get("x") == "15"
     )
     art.set("class", "ascii-art")
     art.set("fill", palette[0])
-    glyph_depth = {
-        " ": 0,
-        ".": 1,
-        ":": 2,
-        "-": 3,
-        "=": 4,
-        "+": 5,
-        "*": 6,
-        "%": 7,
-        "#": 8,
-        "@": 9,
-    }
-    for row_index, row in enumerate(art):
-        line = "".join(row.itertext())
+    rows = list(art)
+    lines = ["".join(row.itertext()) for row in rows]
+    width = max((len(line) for line in lines), default=0)
+    if not width or len(source_palette) != len(palette):
+        raise RuntimeError("The ASCII portrait requires a usable avatar palette.")
+    try:
+        with Image.open(BytesIO(avatar_image)) as image:
+            sampled = image.convert("RGB").resize(
+                (width, len(rows)), Image.Resampling.NEAREST
+            )
+            pixels = sampled.tobytes()
+    except (UnidentifiedImageError, OSError, ValueError) as error:
+        raise RuntimeError("Could not sample colors from the profile avatar.") from error
+
+    source_rgb = [
+        tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+        for color in source_palette
+    ]
+    for row_index, (row, line) in enumerate(zip(rows, lines)):
         for child in list(row):
             row.remove(child)
         row.text = None
         run_start = 0
-        row_offset = row_index // 3
+        row_pixels = [
+            tuple(pixels[offset:offset + 3])
+            for offset in range(row_index * width * 3, (row_index + 1) * width * 3, 3)
+        ]
 
-        def color_for(character: str) -> str:
-            depth = glyph_depth.get(character, 5)
-            color_index = (depth + row_offset) % len(palette)
+        def color_for(pixel: tuple[int, int, int]) -> str:
+            color_index = min(
+                range(len(source_rgb)),
+                key=lambda index: sum(
+                    (channel - source_rgb[index][axis]) ** 2
+                    for axis, channel in enumerate(pixel)
+                ),
+            )
             return palette[color_index]
 
-        run_color = color_for(line[0]) if line else palette[0]
-        for index, character in enumerate(line[1:], start=1):
-            color = color_for(character)
+        run_color = color_for(row_pixels[0]) if line else palette[0]
+        for index in range(1, len(line)):
+            color = color_for(row_pixels[index])
             if color != run_color:
                 segment = ET.SubElement(
                     row, f"{{{SVG_NS}}}tspan", {"fill": run_color}
@@ -850,9 +873,16 @@ def style_ascii_art(root: ET.Element, palette: list[str], light: bool) -> None:
         if not len(definitions):
             root.remove(definitions)
 
+    darkest = min(
+        palette,
+        key=lambda color: color_contrast(
+            tuple(int(color[index:index + 2], 16) for index in (1, 3, 5)),
+            (0, 0, 0),
+        ),
+    )
     depth_layers = (
-        ("ascii-depth-far", 4, "#b8c2cd" if light else "#1c2733", "0.55"),
-        ("ascii-depth", 2, "#75869a" if light else "#303d4b", "0.85"),
+        ("ascii-depth-far", 4, darkest, "0.35"),
+        ("ascii-depth", 2, palette[0], "0.65"),
     )
     for css_class, offset, fill, opacity in depth_layers:
         depth = next(
@@ -921,8 +951,10 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
         if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
     )
     light = "light" in path.name
-    palette = profile_palette_for_theme(fields["palette"].split(","), light)
-    style_ascii_art(root, palette, light)
+    source_palette = fields["palette"].split(",")
+    cadence_palette = profile_palette_for_theme(source_palette, light)
+    avatar_image = base64.b64decode(fields["avatar_image"], validate=True)
+    style_ascii_art(root, source_palette, source_palette, avatar_image)
     set_section_heading_y(card_text, "Contact", 326)
     remove_row(card_text, 510)
     remove_row(card_text, 492)
@@ -972,7 +1004,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     if cadence_leader.attrib.get("class") == "cc":
         cadence_leader.text = ""
     set_cadence_bars(
-        root, parse_cadence_data(fields["cadence"]), 470, palette
+        root, parse_cadence_data(fields["cadence"]), 470, cadence_palette
     )
 
     loc_text = (
@@ -1007,7 +1039,8 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
     avatar_url = profile.get("avatar_url")
     if not avatar_url:
         raise RuntimeError("GitHub profile response is missing its avatar URL.")
-    palette = fetch_avatar_palette(avatar_url)
+    avatar_image = fetch_avatar_image(avatar_url)
+    palette = extract_profile_palette(avatar_image)
     start = today - timedelta(days=365)
     author_id, contributed, active_days = get_contribution_data(api, start, today)
     code_commits, additions, deletions, top_repo_name, cadence = get_code_stats(
@@ -1043,6 +1076,7 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "hardware_hobbies": "Art, psychology, philosophy",
         "uptime": age_text(birthday, today),
         "palette": ",".join(palette),
+        "avatar_image": base64.b64encode(avatar_image).decode("ascii"),
         "runtime": runtime,
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),

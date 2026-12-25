@@ -243,6 +243,19 @@ class ProfileUpdateTests(unittest.TestCase):
             "additions": "2,345",
             "deletions": "1,111",
         }
+        source_palette = fields["palette"].split(",")
+        avatar = Image.new("RGB", (52, 50))
+        for y in range(50):
+            for x in range(52):
+                color = source_palette[x * len(source_palette) // 52]
+                avatar.putpixel(
+                    (x, y),
+                    tuple(int(color[index:index + 2], 16) for index in (1, 3, 5)),
+                )
+        avatar_data = BytesIO()
+        avatar.save(avatar_data, format="PNG")
+        fields["avatar_image"] = base64.b64encode(avatar_data.getvalue()).decode()
+
         source = ET.parse(ROOT / "dark_mode.svg").getroot()
         source_art = next(
             element for element in source.iter(f"{{{SVG_NS}}}text")
@@ -340,7 +353,7 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(dark_palette),
+            set(fields["palette"].split(",")),
         )
         light_portrait = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
@@ -352,8 +365,9 @@ class ProfileUpdateTests(unittest.TestCase):
                 for element in light_portrait.iter(f"{{{SVG_NS}}}tspan")
                 if element.attrib.get("fill")
             },
-            set(light_palette),
+            set(fields["palette"].split(",")),
         )
+        self.assertEqual(portrait[0][0].attrib["fill"], fields["palette"].split(",")[0])
         self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn("#3fb950", root.find(f"{{{SVG_NS}}}style").text)
