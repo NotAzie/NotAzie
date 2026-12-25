@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -9,7 +10,6 @@ from scripts.update_profile import (
     add_months,
     get_package_count,
     render_svg,
-    repo_label,
 )
 
 
@@ -25,15 +25,12 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         self.assertEqual(add_months(date(2008, 2, 29), 12), date(2009, 2, 28))
 
-    def test_latest_repository_label_uses_first_three_letters(self):
-        self.assertEqual(repo_label("ai-folder-organizer"), "[AIF]")
-
     def test_package_count_requires_read_packages_secret(self):
         with patch.dict("os.environ", {"GH_PACKAGES_TOKEN": ""}):
             with self.assertRaisesRegex(RuntimeError, "GH_PACKAGES_TOKEN"):
                 get_package_count(None)
 
-    def test_svg_includes_dynamic_fields_and_clickable_links(self):
+    def test_svg_updates_existing_rows_without_links(self):
         fields = {
             "os": "Win 10/11, Android 12+, Linux",
             "uptime": "18 years, 9 months, 21 days",
@@ -41,17 +38,18 @@ class ProfileUpdateTests(unittest.TestCase):
             "kernel": "Linux, Windows",
             "desktop": "Hyprland, KDE",
             "terminal": "TTY, Bash, Kitty",
-            "ide": "VS Code, Visual Studio, JetBrains, Neovim, Vim",
+            "ide": "VS Code, JetBrains, Vim/Neovim",
             "programming": "Python, TypeScript, JavaScript",
             "computer": "CSS, HTML, JSON",
-            "real": "Hindi, Tamil, English",
-            "software_hobbies": "Discord bots/modding and game modding",
-            "hardware_hobbies": "Art, psychology, philosophy",
-            "latest_label": "[AIF]",
-            "latest_url": "https://github.com/NotAzie/ai-folder-organizer",
+            "real": "HI, TA, EN, UR, AR, DE(l)",
+            "software_hobbies": "Discord bots, FNF modding, net diving, ricing",
+            "hardware_hobbies": "Art, psych, phil",
+            "latest_name": "ai-folder-organizer",
             "packages": "3",
             "email": "az@example.com",
+            "linkedin": "mohammed-mazin-ullah",
             "discord": "2__o.",
+            "instagram": "a._zix",
             "repos": "19",
             "contributed": "1",
             "merged_prs": "2",
@@ -61,21 +59,51 @@ class ProfileUpdateTests(unittest.TestCase):
             "additions": "2,345",
             "deletions": "1,111",
         }
+        source = ET.parse(ROOT / "dark_mode.svg").getroot()
+        source_art = next(
+            element for element in source.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("x") == "15"
+        )
         rendered = render_svg(ROOT / "dark_mode.svg", fields)
         root = ET.fromstring(rendered)
         content = "".join(root.itertext())
-        links = {
-            element.attrib["href"]
-            for element in root.iter(f"{{{SVG_NS}}}a")
-        }
+        rendered_art = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("x") == "15"
+        )
+        card = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("x") == "390"
+        )
+        aligned_values = [
+            node.attrib["x"]
+            for node in card.iter(f"{{{SVG_NS}}}tspan")
+            if node.attrib.get("class") == "value" and node.attrib.get("x")
+        ]
 
         self.assertIn("Languages.Programming", content)
         self.assertIn("18 years, 9 months, 21 days", content)
-        self.assertIn("[AIF]", content)
-        self.assertIn(fields["latest_url"], links)
-        self.assertIn("mailto:az@example.com", links)
-        self.assertIn("https://www.linkedin.com/in/mohammed-mazin-ullah/", links)
-        self.assertIn("https://www.instagram.com/a._zix/", links)
+        self.assertIn("Building", content)
+        self.assertIn("ai-folder-organizer", content)
+        self.assertIn("mohammed-mazin-ullah", content)
+        self.assertIn("a._zix", content)
+        self.assertIn("Vim/Neovim", content)
+        self.assertIn("HI, TA, EN, UR, AR, DE(l)", content)
+        self.assertNotIn("Latest Repo", content)
+        self.assertNotIn("https://", content)
+        self.assertEqual(content.count("Merged PRs"), 1)
+        self.assertEqual(content.count("Active days"), 1)
+        self.assertFalse(any(element.tag == f"{{{SVG_NS}}}a" for element in root.iter()))
+        self.assertFalse(any("href" in element.attrib for element in root.iter()))
+        self.assertEqual(aligned_values, ["620"] * len(aligned_values))
+        self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
+        self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
+        self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "dark_mode.svg"
+            path.write_bytes(rendered)
+            self.assertEqual(render_svg(path, fields), rendered)
 
 
 if __name__ == "__main__":

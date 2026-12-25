@@ -6,7 +6,6 @@ from __future__ import annotations
 import calendar
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.parse
@@ -21,9 +20,7 @@ USERNAME = "NotAzie"
 API_ROOT = "https://api.github.com"
 GRAPHQL_URL = "https://api.github.com/graphql"
 SVG_NS = "http://www.w3.org/2000/svg"
-XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
-ET.register_namespace("xlink", XLINK_NS)
 
 COMPUTER_LANGUAGES = {
     "CSS",
@@ -41,10 +38,8 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-CONTACT_LINKS = {
-    "LinkedIn": "https://www.linkedin.com/in/mohammed-mazin-ullah/",
-    "Instagram": "https://www.instagram.com/a._zix/",
-}
+VALUE_X = 620
+MONO_CHAR_WIDTH = 8.4
 
 
 class GitHub:
@@ -282,165 +277,167 @@ def get_code_stats(api: GitHub, repos: list[dict], author_id: str) -> tuple[int,
     return commit_count, additions, deletions
 
 
-def repo_label(repo_name: str) -> str:
-    letters = re.findall(r"[A-Za-z]", repo_name)
-    return f"[{''.join(letters[:3]).upper()}]"
-
-
-def add_tspan(
-    parent: ET.Element,
+def make_tspan(
     text: str,
     *,
-    x: float | None = None,
-    y: int | None = None,
     css_class: str | None = None,
-    font_size: float | None = None,
-    text_anchor: str | None = None,
+    x: int | None = None,
+    y: int | None = None,
+    font_size: int | None = None,
 ) -> ET.Element:
     attrs: dict[str, str] = {}
+    if css_class:
+        attrs["class"] = css_class
     if x is not None:
         attrs["x"] = str(x)
     if y is not None:
         attrs["y"] = str(y)
-    if css_class:
-        attrs["class"] = css_class
     if font_size is not None:
         attrs["font-size"] = str(font_size)
-    if text_anchor:
-        attrs["text-anchor"] = text_anchor
-    child = ET.SubElement(parent, f"{{{SVG_NS}}}tspan", attrs)
-    child.text = text
-    return child
+    node = ET.Element(f"{{{SVG_NS}}}tspan", attrs)
+    node.text = text
+    return node
 
 
-def add_link(parent: ET.Element, href: str, label: str, *, css_class: str = "key") -> None:
-    link = ET.SubElement(parent, f"{{{SVG_NS}}}a", {"href": href, f"{{{XLINK_NS}}}href": href})
-    add_tspan(link, label, css_class=css_class)
-
-
-def add_row(
-    parent: ET.Element,
-    y: int,
-    label: str,
-    value: str = "",
-    *,
-    label_href: str | None = None,
-    value_href: str | None = None,
-) -> None:
-    add_tspan(parent, ". ", x=390, y=y, css_class="cc")
-    if label_href:
-        add_link(parent, label_href, label)
-    else:
-        add_tspan(parent, label, css_class="key")
-
-    label_end = 406 + len(label) * 8.4
-    if value:
-        font_size = 12.0
-        right_edge = 970.0
-        while font_size > 9.0 and right_edge - len(value) * font_size * 0.6 < label_end + 16:
-            font_size -= 0.5
-        value_start = right_edge - len(value) * font_size * 0.6
-        dot_count = max(1, int((value_start - label_end) / 8.4) - 1)
-        add_tspan(parent, " " + "." * dot_count + " ", css_class="cc")
-        if value_href:
-            link = ET.SubElement(parent, f"{{{SVG_NS}}}a", {
-                "href": value_href,
-                f"{{{XLINK_NS}}}href": value_href,
-            })
-            add_tspan(
-                link,
-                value,
-                x=right_edge,
-                y=y,
-                css_class="value",
-                font_size=font_size,
-                text_anchor="end",
-            )
+def unwrap_links(element: ET.Element) -> None:
+    for child in list(element):
+        if child.tag == f"{{{SVG_NS}}}a":
+            index = list(element).index(child)
+            element.remove(child)
+            for offset, nested in enumerate(list(child)):
+                element.insert(index + offset, nested)
         else:
-            add_tspan(
-                parent,
-                value,
-                x=right_edge,
-                y=y,
-                css_class="value",
-                font_size=font_size,
-                text_anchor="end",
-            )
+            unwrap_links(child)
 
 
-def add_section(parent: ET.Element, title: str, y: int) -> None:
-    add_tspan(parent, f"- {title} ", x=390, y=y)
-    add_tspan(parent, "—" * 50, css_class="cc")
+def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element:
+    children = list(card_text)
+    start = next((
+        index for index, child in enumerate(children)
+        if child.tag == f"{{{SVG_NS}}}tspan"
+        and child.attrib.get("x") == "390"
+        and child.attrib.get("y") == str(y)
+        and child.text == ". "
+    ), None)
+    if start is None:
+        marker = make_tspan(". ", css_class="cc", x=390, y=y)
+        card_text.append(marker)
+        start = len(card_text) - 1
+        children = list(card_text)
+    end = next(
+        (
+            index for index in range(start + 1, len(children))
+            if children[index].tag == f"{{{SVG_NS}}}tspan"
+            and children[index].attrib.get("x") == "390"
+            and children[index].attrib.get("y") is not None
+        ),
+        len(children),
+    )
+    for child in children[start + 1:end]:
+        card_text.remove(child)
+
+    label_node = make_tspan(label, css_class="key")
+    dots_node = make_tspan("", css_class="cc")
+    value_node = make_tspan(value, css_class="value", x=VALUE_X, y=y, font_size=12)
+    for offset, node in enumerate((label_node, dots_node, value_node), start=1):
+        card_text.insert(start + offset, node)
+
+    label_end = 406 + len(label) * MONO_CHAR_WIDTH
+    dot_count = max(1, int((VALUE_X - label_end) / MONO_CHAR_WIDTH) - 1)
+    dots_node.text = "." * dot_count
+    return value_node
+
+
+def remove_row(card_text: ET.Element, y: int) -> None:
+    children = list(card_text)
+    start = next((
+        index for index, child in enumerate(children)
+        if child.tag == f"{{{SVG_NS}}}tspan"
+        and child.attrib.get("x") == "390"
+        and child.attrib.get("y") == str(y)
+        and child.text == ". "
+    ), None)
+    if start is None:
+        return
+    end = next(
+        (
+            index for index in range(start + 1, len(children))
+            if children[index].tag == f"{{{SVG_NS}}}tspan"
+            and children[index].attrib.get("x") == "390"
+            and children[index].attrib.get("y") is not None
+        ),
+        len(children),
+    )
+    for child in children[start:end]:
+        card_text.remove(child)
+
+
+def set_code_palette(root: ET.Element, light: bool) -> None:
+    style = root.find(f"{{{SVG_NS}}}style")
+    if style is None:
+        raise RuntimeError("Profile SVG is missing its style block.")
+    style_text = style.text or ""
+    additions = ".addColor {fill:#1a7f37;}" if light else ".addColor {fill:#3fb950;}"
+    deletions = ".delColor {fill:#cf222e;}" if light else ".delColor {fill:#f85149;}"
+    if ".addColor" not in style_text:
+        style.text = f"{style_text}\n{additions}\n{deletions}"
 
 
 def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     tree = ET.parse(path)
     root = tree.getroot()
+    unwrap_links(root)
+    for element in root.iter():
+        element.attrib.pop("href", None)
+        element.attrib.pop("{http://www.w3.org/1999/xlink}href", None)
+
     card_text = next(
         element for element in root.iter(f"{{{SVG_NS}}}text")
         if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
     )
-    card_text.clear()
-    card_text.attrib.update({"x": "390", "y": "30", "fill": "#c9d1d9" if "dark" in path.name else "#24292f"})
-
-    add_tspan(card_text, "Az@NotAzie", x=390, y=30)
-    add_tspan(card_text, " —" + "—" * 44, css_class="cc")
-
-    add_row(card_text, 50, "OS", fields["os"])
-    add_row(card_text, 68, "Uptime", fields["uptime"])
-    for y, label, key in (
-        (86, "Host", "host"),
-        (104, "Kernel", "kernel"),
-        (122, "DE / WM", "desktop"),
-        (140, "Shell / Term", "terminal"),
-        (158, "IDE", "ide"),
-    ):
-        add_row(card_text, y, label, fields[key])
-
-    for y, label, key in (
-        (178, "Languages.Programming", "programming"),
-        (196, "Languages.Computer", "computer"),
-        (214, "Languages.Real", "real"),
-        (234, "Hobbies.Software", "software_hobbies"),
-        (252, "Hobbies.Hardware", "hardware_hobbies"),
-    ):
-        add_row(card_text, y, label, fields[key])
-
-    add_row(card_text, 274, "Building / Latest Repo", fields["latest_label"], value_href=fields["latest_url"])
-    add_row(card_text, 292, "Packages", fields["packages"])
-    add_section(card_text, "Contact", 320)
-    email_link = f"mailto:{fields['email']}" if fields["email"] else None
-    add_row(
-        card_text,
-        338,
-        "Email.Personal",
-        fields["email"],
-        label_href=email_link,
-        value_href=email_link,
+    remove_row(card_text, 510)
+    remove_row(card_text, 492)
+    rows = (
+        (50, "OS", fields["os"]),
+        (68, "Uptime", fields["uptime"]),
+        (86, "Host", fields["host"]),
+        (104, "Kernel", fields["kernel"]),
+        (122, "DE / WM", fields["desktop"]),
+        (140, "Shell / Term", fields["terminal"]),
+        (158, "IDE", fields["ide"]),
+        (178, "Languages.Programming", fields["programming"]),
+        (196, "Languages.Computer", fields["computer"]),
+        (214, "Languages.Real", fields["real"]),
+        (234, "Hobbies.Software", fields["software_hobbies"]),
+        (252, "Hobbies.Hardware", fields["hardware_hobbies"]),
+        (274, "Building", fields["latest_name"]),
+        (292, "Packages", fields["packages"]),
+        (338, "Email.Personal", fields["email"]),
+        (356, "LinkedIn", fields["linkedin"]),
+        (374, "Discord", fields["discord"]),
+        (392, "Instagram", fields["instagram"]),
+        (
+            438,
+            "Repos",
+            f"{fields['repos']} public {{Contributed: {fields['contributed']}}} | "
+            f"Merged PRs: {fields['merged_prs']}",
+        ),
+        (
+            456,
+            "Commits",
+            f"{fields['commits']} | Active days (past year): {fields['active_days']}",
+        ),
     )
-    add_row(card_text, 356, "LinkedIn", "", label_href=CONTACT_LINKS["LinkedIn"])
-    add_row(card_text, 374, "Discord", fields["discord"])
-    add_row(card_text, 392, "Instagram", "", label_href=CONTACT_LINKS["Instagram"])
-    add_section(card_text, "GitHub Stats", 420)
-    add_row(
-        card_text,
-        438,
-        "Repos",
-        f"{fields['repos']} public {{Contributed: {fields['contributed']}}} | "
-        f"Merged PRs: {fields['merged_prs']}",
-    )
-    add_row(
-        card_text,
-        456,
-        "Commits",
-        f"{fields['commits']} | Active days (past year): {fields['active_days']}",
-    )
-    add_row(
-        card_text,
-        474,
-        "Lines of Code on GitHub",
-        f"{fields['loc']} ( {fields['additions']}++, {fields['deletions']}-- )",
-    )
+    for y, label, value in rows:
+        set_row(card_text, y, label, value)
+
+    loc_row = set_row(card_text, 474, "Lines of Code on GitHub", "")
+    loc_row.text = f"{fields['loc']} ( "
+    loc_row.append(make_tspan(f"{fields['additions']}++", css_class="addColor"))
+    loc_row.append(make_tspan(", ", css_class="value"))
+    loc_row.append(make_tspan(f"{fields['deletions']}--", css_class="delColor"))
+    loc_row.append(make_tspan(" )", css_class="value"))
+    set_code_palette(root, light="light" in path.name)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -472,18 +469,19 @@ def fetch_fields(api: GitHub) -> dict[str, str]:
         "kernel": "Linux, Windows",
         "desktop": "Hyprland, KDE",
         "terminal": "TTY, Bash, Kitty",
-        "ide": "VS Code, Visual Studio, JetBrains, Neovim, Vim",
-        "real": "Hindi, Tamil, English, Urdu, Arabic, German (learning)",
-        "software_hobbies": "Discord bots/modding, game modding (FNF), net exploration, ricing",
-        "hardware_hobbies": "Art, psychology, philosophy",
+        "ide": "VS Code, JetBrains, Vim/Neovim",
+        "real": "HI, TA, EN, UR, AR, DE(l)",
+        "software_hobbies": "Discord bots, FNF modding, net diving, ricing",
+        "hardware_hobbies": "Art, psych, phil",
         "uptime": age_text(birthday, today),
         "programming": top_languages(languages, computer=False, limit=4),
         "computer": top_languages(languages, computer=True, limit=5),
-        "latest_label": repo_label(latest["name"]),
-        "latest_url": latest["html_url"],
+        "latest_name": latest["name"],
         "packages": str(package_count),
         "email": email,
+        "linkedin": "mohammed-mazin-ullah",
         "discord": "2__o.",
+        "instagram": "a._zix",
         "repos": str(len(repos)),
         "contributed": str(contributed),
         "merged_prs": f"{merged_prs:,}",
