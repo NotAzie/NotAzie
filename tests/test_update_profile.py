@@ -24,6 +24,7 @@ from scripts.update_profile import (
     make_sparkline,
     profile_palette_for_theme,
     render_svg,
+    style_ascii_art,
 )
 
 
@@ -128,6 +129,30 @@ class ProfileUpdateTests(unittest.TestCase):
                 sum(int(result[index:index + 2], 16) for index in (1, 3, 5)),
                 sum(int(original[index:index + 2], 16) for index in (1, 3, 5)),
             )
+
+    def test_portrait_uses_a_fine_grayscale_glyph_ramp(self):
+        image = Image.new("RGB", (80, 80))
+        for y in range(80):
+            for x in range(80):
+                shade = round(x * 255 / 79)
+                image.putpixel((x, y), (shade, shade, shade))
+        image_data = BytesIO()
+        image.save(image_data, format="PNG")
+
+        root = ET.parse(ROOT / "dark_mode.svg").getroot()
+        style_ascii_art(root, ["#000000", "#ffffff"], ["#000000", "#ffffff"],
+                        image_data.getvalue())
+        portrait = next(
+            element for element in root.iter(f"{{{SVG_NS}}}text")
+            if element.attrib.get("class") == "ascii-art"
+        )
+        used_glyphs = {
+            character
+            for row in portrait
+            for character in "".join(row.itertext())
+            if not character.isspace()
+        }
+        self.assertGreaterEqual(len(used_glyphs), 18)
 
     def test_runtime_uses_active_repo_version_file(self):
         class FakeApi:
@@ -358,14 +383,14 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         portrait_lines = ["".join(row.itertext()) for row in portrait]
         self.assertEqual(len(portrait_lines), 50)
-        self.assertEqual({len(line) for line in portrait_lines}, {72})
-        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 42)
+        self.assertEqual({len(line) for line in portrait_lines}, {80})
+        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 46)
         self.assertNotEqual(
             portrait_lines,
             ["".join(row.itertext()) for row in source_art],
         )
         self.assertEqual(portrait.get("font-size"), "9")
-        self.assertEqual(card.get("x"), "415")
+        self.assertEqual(card.get("x"), "460")
         self.assertEqual(
             {
                 element.attrib["fill"]

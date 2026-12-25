@@ -45,14 +45,15 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
-CARD_X = 415
+CARD_X = 460
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
-ASCII_COLUMNS = 72
+ASCII_COLUMNS = 80
 ASCII_FONT_SIZE = 9
 ASCII_TOP = 50
 ASCII_LINE_HEIGHT = 9
 ASCII_CELL_ASPECT = 0.6
+ASCII_DENSITY_RAMP = " .,:;irsXA253hMHGS#9B&@"
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 
@@ -867,7 +868,6 @@ def style_ascii_art(
         tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
         for color in source_palette
     ]
-    density_ramp = " .:-=+*%#@"
     for row_index, row in enumerate(rows):
         row.set("x", "15")
         row.set("y", str(ASCII_TOP + row_index * ASCII_LINE_HEIGHT))
@@ -905,8 +905,8 @@ def style_ascii_art(
                 )
             )
             brightness = brightness ** 1.2
-            character = density_ramp[
-                round((1 - brightness) * (len(density_ramp) - 1))
+            character = ASCII_DENSITY_RAMP[
+                round((1 - brightness) * (len(ASCII_DENSITY_RAMP) - 1))
             ]
             cells.append((character, color_for(pixel)))
 
