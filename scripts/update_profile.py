@@ -45,8 +45,14 @@ COMPUTER_LANGUAGES = {
     "YAML",
 }
 PACKAGE_TYPES = ("container", "docker", "maven", "npm", "nuget", "rubygems")
+CARD_X = 345
 VALUE_RIGHT = 970
 MONO_CHAR_WIDTH = 9.0
+ASCII_COLUMNS = 64
+ASCII_FONT_SIZE = 8
+ASCII_TOP = 72
+ASCII_LINE_HEIGHT = 8
+ASCII_CELL_ASPECT = 0.6
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 
@@ -697,7 +703,7 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
     for index, child in enumerate(children[:-1]):
         if (
             child.tag == f"{{{SVG_NS}}}tspan"
-            and child.attrib.get("x") == "390"
+            and child.attrib.get("x") == str(CARD_X)
             and child.text == ". "
             and (
                 child.attrib.get("y") == str(y)
@@ -711,11 +717,11 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
             child.set("y", str(y))
             break
     if start is None:
-        marker = make_tspan(". ", css_class="cc", x=390, y=y)
+        marker = make_tspan(". ", css_class="cc", x=CARD_X, y=y)
         start = next(
             (
                 index for index, child in enumerate(children)
-                if child.attrib.get("x") == "390"
+                if child.attrib.get("x") == str(CARD_X)
                 and child.attrib.get("y") is not None
                 and float(child.attrib["y"]) > y
             ),
@@ -727,7 +733,7 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
         (
             index for index in range(start + 1, len(children))
             if children[index].tag == f"{{{SVG_NS}}}tspan"
-            and children[index].attrib.get("x") == "390"
+            and children[index].attrib.get("x") == str(CARD_X)
             and children[index].attrib.get("y") is not None
         ),
         len(children),
@@ -741,7 +747,7 @@ def set_row(card_text: ET.Element, y: int, label: str, value: str) -> ET.Element
     for offset, node in enumerate((label_node, dots_node, value_node), start=1):
         card_text.insert(start + offset, node)
 
-    label_end = 408 + len(label) * MONO_CHAR_WIDTH
+    label_end = CARD_X + 18 + len(label) * MONO_CHAR_WIDTH
     font_size = 13.0
     value_start = VALUE_RIGHT - len(value) * font_size * 0.6
     while font_size > 10.0 and value_start < label_end + 16:
@@ -760,7 +766,7 @@ def set_section_heading_y(card_text: ET.Element, heading: str, y: int) -> None:
     node = next(
         element for element in card_text
         if element.tag == f"{{{SVG_NS}}}tspan"
-        and element.attrib.get("x") == "390"
+        and element.attrib.get("x") == str(CARD_X)
         and element.text == text
     )
     node.set("y", str(y))
@@ -771,7 +777,7 @@ def remove_row(card_text: ET.Element, y: int) -> None:
     start = next((
         index for index, child in enumerate(children)
         if child.tag == f"{{{SVG_NS}}}tspan"
-        and child.attrib.get("x") == "390"
+        and child.attrib.get("x") == str(CARD_X)
         and child.attrib.get("y") == str(y)
         and child.text == ". "
     ), None)
@@ -781,7 +787,7 @@ def remove_row(card_text: ET.Element, y: int) -> None:
         (
             index for index in range(start + 1, len(children))
             if children[index].tag == f"{{{SVG_NS}}}tspan"
-            and children[index].attrib.get("x") == "390"
+            and children[index].attrib.get("x") == str(CARD_X)
             and children[index].attrib.get("y") is not None
         ),
         len(children),
@@ -812,16 +818,20 @@ def style_ascii_art(
         if element.attrib.get("x") == "15"
     )
     art.set("class", "ascii-art")
+    art.set("x", "15")
+    art.set("y", str(ASCII_TOP))
+    art.set("font-size", str(ASCII_FONT_SIZE))
     art.set("fill", palette[0])
     rows = list(art)
-    width = max((len("".join(row.itertext())) for row in rows), default=0)
+    width = ASCII_COLUMNS
     if not width or len(source_palette) != len(palette):
         raise RuntimeError("The ASCII portrait requires a usable avatar palette.")
     try:
         with Image.open(BytesIO(avatar_image)) as image:
             avatar = image.convert("RGB")
-            # Monospace SVG glyphs are about 0.6 times as wide as they are tall.
-            content_height = round(width * 0.6 / (avatar.width / avatar.height))
+            content_height = round(
+                width * ASCII_CELL_ASPECT / (avatar.width / avatar.height)
+            )
             content_height = max(1, min(len(rows), content_height))
             sampled = avatar.resize((width, content_height), Image.Resampling.NEAREST)
             pixel_rows = [
@@ -839,8 +849,10 @@ def style_ascii_art(
         tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
         for color in source_palette
     ]
-    density_ramp = ".:-=+*#@"
+    density_ramp = " .:-=+*%#@"
     for row_index, row in enumerate(rows):
+        row.set("x", "15")
+        row.set("y", str(ASCII_TOP + row_index * ASCII_LINE_HEIGHT))
         for child in list(row):
             row.remove(child)
         sampled_row = row_index - first_content_row
@@ -960,8 +972,11 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
 
     card_text = next(
         element for element in root.iter(f"{{{SVG_NS}}}text")
-        if element.attrib.get("x") == "390" and "Az@NotAzie" in "".join(element.itertext())
+        if "Az@NotAzie" in "".join(element.itertext())
     )
+    for element in (card_text, *card_text.iter()):
+        if element.attrib.get("x") == "390":
+            element.set("x", str(CARD_X))
     light = "light" in path.name
     source_palette = fields["palette"].split(",")
     cadence_palette = profile_palette_for_theme(source_palette, light)

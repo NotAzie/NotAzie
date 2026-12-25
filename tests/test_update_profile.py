@@ -271,11 +271,11 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         card = next(
             element for element in root.iter(f"{{{SVG_NS}}}text")
-            if element.attrib.get("x") == "390"
+            if "Az@NotAzie" in "".join(element.itertext())
         )
         light_card = next(
             element for element in light_root.iter(f"{{{SVG_NS}}}text")
-            if element.attrib.get("x") == "390"
+            if "Az@NotAzie" in "".join(element.itertext())
         )
         labels = [
             node.text
@@ -347,12 +347,13 @@ class ProfileUpdateTests(unittest.TestCase):
         )
         portrait_lines = ["".join(row.itertext()) for row in portrait]
         self.assertEqual(len(portrait_lines), 50)
-        self.assertEqual({len(line) for line in portrait_lines}, {52})
-        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 30)
+        self.assertEqual({len(line) for line in portrait_lines}, {64})
+        self.assertEqual(sum(bool(line.strip()) for line in portrait_lines), 37)
         self.assertNotEqual(
             portrait_lines,
             ["".join(row.itertext()) for row in source_art],
         )
+        self.assertEqual(portrait.get("font-size"), "8")
         self.assertEqual(
             {
                 element.attrib["fill"]
