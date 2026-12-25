@@ -289,8 +289,6 @@ def profile_palette_for_theme(palette: list[str], light: bool) -> list[str]:
         hue, original_lightness, saturation = colorsys.rgb_to_hls(
             *(channel / 255 for channel in rgb)
         )
-        if saturation >= 0.08:
-            saturation = max(saturation, 0.68)
 
         def color_at(lightness: float) -> tuple[int, int, int]:
             return tuple(
@@ -887,14 +885,14 @@ def style_ascii_art(root: ET.Element, palette: list[str], light: bool) -> None:
         root.insert(list(root).index(art), depth)
 
 
-def set_profile_accents(root: ET.Element, palette: list[str]) -> None:
+def set_profile_accents(root: ET.Element, light: bool) -> None:
     style = root.find(f"{{{SVG_NS}}}style")
     if style is None:
         raise RuntimeError("Profile SVG is missing its style block.")
     style_text = style.text or ""
     accents = {
-        ".key": palette[0],
-        ".value": palette[1] if len(palette) > 1 else palette[0],
+        ".key": "#953800" if light else "#ffa657",
+        ".value": "#0a3069" if light else "#a5d6ff",
     }
     for selector, color in accents.items():
         pattern = rf"({re.escape(selector)}\s*\{{\s*fill:)[^;]+(;)"
@@ -904,11 +902,9 @@ def set_profile_accents(root: ET.Element, palette: list[str]) -> None:
         if count != 1:
             raise RuntimeError(f"Profile SVG is missing the {selector} color rule.")
     style.text = style_text
-    for index, element in enumerate(
-        node for node in root.iter(f"{{{SVG_NS}}}tspan")
-        if node.attrib.get("class") == "key"
-    ):
-        element.set("fill", palette[index % len(palette)])
+    for element in root.iter(f"{{{SVG_NS}}}tspan"):
+        if element.attrib.get("class") == "key":
+            element.attrib.pop("fill", None)
 
 
 def render_svg(path: Path, fields: dict[str, str]) -> bytes:
@@ -989,7 +985,7 @@ def render_svg(path: Path, fields: dict[str, str]) -> bytes:
     loc_row.append(make_tspan(f"{fields['deletions']}--", css_class="delColor"))
     loc_row.append(make_tspan(" )", css_class="value"))
     set_code_palette(root, light="light" in path.name)
-    set_profile_accents(root, palette)
+    set_profile_accents(root, light)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 

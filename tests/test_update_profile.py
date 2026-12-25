@@ -284,7 +284,7 @@ class ProfileUpdateTests(unittest.TestCase):
         self.assertIn("Top Repo", content)
         self.assertIn("Marrow", content)
         self.assertIn("Commit Cadence", content)
-        self.assertIn("··▂▄█▆▃▁", content)
+        self.assertNotIn("··▂▄█▆▃▁", content)
         self.assertIn("Build / CI", content)
         self.assertIn("Passing", content)
         self.assertEqual(labels.count("System"), 1)
@@ -354,26 +354,30 @@ class ProfileUpdateTests(unittest.TestCase):
             },
             set(light_palette),
         )
-        self.assertIn(f".key {{fill:{dark_palette[0]};}}", root.find(f"{{{SVG_NS}}}style").text)
-        self.assertIn(f".value {{fill:{dark_palette[1]};}}", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn(".key {fill:#ffa657;}", root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn(".value {fill:#a5d6ff;}", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn("#3fb950", root.find(f"{{{SVG_NS}}}style").text)
         self.assertIn("#f85149", root.find(f"{{{SVG_NS}}}style").text)
-        self.assertEqual(
-            {
-                node.attrib["fill"]
+        self.assertIn(".key {fill:#953800;}", light_root.find(f"{{{SVG_NS}}}style").text)
+        self.assertIn(".value {fill:#0a3069;}", light_root.find(f"{{{SVG_NS}}}style").text)
+        self.assertTrue(
+            all(
+                node.attrib.get("fill") is None
                 for node in card.iter(f"{{{SVG_NS}}}tspan")
                 if node.attrib.get("class") == "key"
-            },
-            set(dark_palette),
+            )
         )
-        self.assertEqual(
-            {
-                node.attrib["fill"]
+        self.assertTrue(
+            all(
+                node.attrib.get("fill") is None
                 for node in light_card.iter(f"{{{SVG_NS}}}tspan")
                 if node.attrib.get("class") == "key"
-            },
-            set(light_palette),
+            )
         )
+        cadence_bars = root.find(".//*[@id='commit-cadence-bars']")
+        self.assertIsNotNone(cadence_bars)
+        self.assertEqual(len(list(cadence_bars)), 7)
+        self.assertIn("Recent weekly commit cadence:", cadence_bars.attrib["aria-label"])
         self.assertEqual("".join(source_art.itertext()), "".join(rendered_art.itertext()))
         self.assertTrue(any(node.attrib.get("class") == "addColor" for node in card.iter()))
         self.assertTrue(any(node.attrib.get("class") == "delColor" for node in card.iter()))
